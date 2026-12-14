@@ -1188,3 +1188,6 @@ input, textarea, select { text-transform: none; }
   letter-spacing: .01em;
 }
 .forgot-link:hover { color: var(--brand); text-decoration: underline; }
+
+/* ------------------------------ every word bold ------------------------------ */
+body, body * { font-weight: 700 !important; }

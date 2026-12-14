@@ -39,7 +39,7 @@
   --r-sm: 12px;
   --topbar: 68px;
   --sidebar: 258px;
-  --font: "Arial Black", "Segoe UI Black", "Roboto Black", "Helvetica Neue", Arial, sans-serif;
+  --font: "Plus Jakarta Sans", "Inter", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -1190,4 +1190,6 @@ input, textarea, select { text-transform: none; }
 .forgot-link:hover { color: var(--brand); text-decoration: underline; }
 
 /* ------------------------------ every word bold ------------------------------ */
-body, body * { font-family: var(--font) !important; font-weight: 900 !important; }
+body, body * { font-family: var(--font) !important; }
+body { font-weight: 700; }
+h1,h2,h3,.btn,.brand-name,.hero-label,.hero-amount,.stat .val,.nav-link,.role-chip,.lbl,.amt,.pv,.card-title { font-weight: 800 !important; }

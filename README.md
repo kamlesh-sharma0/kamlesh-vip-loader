@@ -1,11 +1,7 @@
+<!-- CREATE BY @KAMLESHMODZZ CHANNEL LINK @SRCWALA1 -->
 # KAMLESH VIP PANEL
 
 Premium VipLoader-style licence panel, branded for **KAMLESH**.
-
-## Contact
-
-- Owner: @KAMLESHMODZZ
-- Channel: @SRCWALA1
 
 ## Live
 
@@ -69,8 +65,3 @@ Health check: `/api/health`
 - DB tables use `kvl_` prefix so they can safely coexist in a shared Neon DB.
 
 © 2026 KAMLESH VIP PANEL
-
-
-## Owner / Channel
-- @KAMLESHMODZZ
-- @SRCWALA1

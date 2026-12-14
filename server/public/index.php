@@ -1,4 +1,5 @@
 <?php
+// CREATE BY @KAMLESHMODZZ CHANNEL LINK @SRCWALA1
 declare(strict_types=1);
 
 require __DIR__ . '/../src/bootstrap.php';
@@ -571,9 +572,7 @@ function kvl_bot_help_text(bool $isOwner, string $name, string $chatId): string
         $txt .= "OWNER CONTROLS: 🎁 REFERRAL, 👥 USERS, 📢 BROADCAST.\n";
     }
     $txt .= "✏️ CUSTOM KEY AUR USERNAME CHANGE KE BUTTONS BHI HAIN.\n\n"
-        . "👇 NICHE BUTTON USE KARO.\n\n"
-        . "👑 OWNER: @KAMLESHMODZZ\n"
-        . "📢 CHANNEL: @SRCWALA1";
+        . "👇 NICHE BUTTON USE KARO.";
     return $txt;
 }
 
@@ -583,8 +582,7 @@ function kvl_bot_prices_text(): string
     foreach (kvl_bot_plans() as $p) $lines[] = "• <b>".kvl_bot_h($p['label'] ?? '')."</b> — ".kvl_bot_fmt_money((int)($p['per'] ?? 0))." / DEVICE";
     if (count($lines)==2) $lines[] = "NO PLANS FOUND";
     $lines[] = "━━━━━━━━━━━━━━━━━━━━";
-    $lines[] = "👑 OWNER: @KAMLESHMODZZ";
-    $lines[] = "📢 CHANNEL: @SRCWALA1";
+    $lines[] = "👑 @KAMLESHMODZZ";
     return implode("\n", $lines);
 }
 function kvl_bot_recent_keys_text(int $ownerId): string
@@ -755,8 +753,7 @@ function kvl_bot_account_text(array $owner): string
         ."📅 Expires: Lifetime\n"
         ."🔑 Keys: ".$keys."\n"
         ."━━━━━━━━━━━━━━━━━━━━\n"
-        ."👑 OWNER: @KAMLESHMODZZ\n"
-        ."📢 CHANNEL: @SRCWALA1";
+        ."👑 @KAMLESHMODZZ";
 }
 
 function kvl_bot_key_success_text(array $res, array $owner, string $game='BGMI'): string
@@ -776,9 +773,7 @@ function kvl_bot_key_success_text(array $res, array $owner, string $game='BGMI')
         ."💸 Cost: ".kvl_bot_fmt_money($res['cost'] ?? 0)."\n"
         ."💰 Remaining Balance: ".kvl_bot_h($bal)."\n"
         ."━━━━━━━━━━━━━━━━━━━━\n"
-        ."📲 Timer starts on the first device connect.\n"
-        ."👑 OWNER: @KAMLESHMODZZ\n"
-        ."📢 CHANNEL: @SRCWALA1";
+        ."📲 Timer starts on the first device connect.";
 }
 
 function kvl_bot_handle_owner_command(string $token, string $chatId, string $text, array $owner, string $fromName=''): bool
@@ -1036,7 +1031,7 @@ function kvl_bot_webhook(): void
             if ($data==='mykeys') { kvl_bot_send($token,$chatId,kvl_bot_recent_keys_text((int)$owner['id'])); kvl_json(['ok'=>true]); return; }
             if ($data==='balance') { $fresh=kvl_bot_owner_user()?:$owner; kvl_bot_send($token,$chatId,kvl_bot_account_text($fresh)); kvl_json(['ok'=>true]); return; }
             if ($data==='prices') { kvl_bot_send($token,$chatId,kvl_bot_prices_text()); kvl_json(['ok'=>true]); return; }
-            if ($data==='owner') { kvl_bot_send($token,$chatId,"👑 <b>OWNER</b>\n━━━━━━━━━━━━━━━━━━━━\nOWNER: @KAMLESHMODZZ\nCHANNEL: @SRCWALA1"); kvl_json(['ok'=>true]); return; }
+            if ($data==='owner') { kvl_bot_send($token,$chatId,"👑 <b>OWNER</b>\n━━━━━━━━━━━━━━━━━━━━\n@KAMLESHMODZZ"); kvl_json(['ok'=>true]); return; }
             if ($data==='id') { kvl_bot_send($token,$chatId,"🆔 <b>CHAT ID</b>\n━━━━━━━━━━━━━━━━━━━━\n<code>".kvl_bot_h($chatId)."</code>"); kvl_json(['ok'=>true]); return; }
             if ($data==='ref') { kvl_bot_send($token,$chatId,kvl_bot_refs_text(), ['reply_markup'=>['inline_keyboard'=>[[['text'=>'➕ ADD REFERRAL','callback_data'=>'refadd'],['text'=>'🗑 DELETE REFERRAL','callback_data'=>'refdel']],[['text'=>'📌 MENU','callback_data'=>'help']]]]]); kvl_json(['ok'=>true]); return; }
             if ($data==='users') { kvl_bot_send($token,$chatId,kvl_bot_users_text(), ['reply_markup'=>['inline_keyboard'=>[[['text'=>'➕ ADD USER','callback_data'=>'useradd'],['text'=>'🗑 DELETE USER','callback_data'=>'userdel']],[['text'=>'📌 MENU','callback_data'=>'help']]]]]); kvl_json(['ok'=>true]); return; }
@@ -1045,11 +1040,11 @@ function kvl_bot_webhook(): void
         }
 
         // normal user callbacks
-        if ($data==='owner') kvl_bot_send($token,$chatId,"👑 <b>OWNER</b>\n━━━━━━━━━━━━━━━━━━━━\nOWNER: @KAMLESHMODZZ\nCHANNEL: @SRCWALA1");
+        if ($data==='owner') kvl_bot_send($token,$chatId,"👑 <b>OWNER</b>\n━━━━━━━━━━━━━━━━━━━━\n@KAMLESHMODZZ");
         elseif ($data==='prices') kvl_bot_send($token,$chatId,kvl_bot_prices_text());
         elseif ($data==='id') kvl_bot_send($token,$chatId,"🆔 <b>CHAT ID</b>\n━━━━━━━━━━━━━━━━━━━━\n<code>".kvl_bot_h($chatId)."</code>");
-        elseif ($data==='balance') kvl_bot_send($token,$chatId,"💰 BALANCE: CONTACT OWNER\n👑 @KAMLESHMODZZ\n📢 @SRCWALA1");
-        elseif ($data==='key' || $data==='customkey' || $data==='mykeys') kvl_bot_send($token,$chatId,"❌ YE FEATURE SIRF OWNER KE LIYE HAI.\nCONTACT: @KAMLESHMODZZ\nCHANNEL: @SRCWALA1");
+        elseif ($data==='balance') kvl_bot_send($token,$chatId,"💰 BALANCE: CONTACT OWNER\n@KAMLESHMODZZ");
+        elseif ($data==='key' || $data==='customkey' || $data==='mykeys') kvl_bot_send($token,$chatId,"❌ YE FEATURE SIRF OWNER KE LIYE HAI.\nCONTACT: @KAMLESHMODZZ");
         elseif ($data==='setuser' || $data==='ref' || $data==='users' || $data==='broadcast') kvl_bot_send($token,$chatId,"❌ OWNER ACCESS ONLY.");
         else kvl_bot_send($token,$chatId,"✅ MENU UPAR PIN HAI 👆\n\n/start likho agar menu chahiye.");
         kvl_json(['ok'=>true]); return;
@@ -1075,8 +1070,7 @@ function kvl_bot_webhook(): void
             ."👤 ".kvl_bot_h($fromName ?: 'Unknown').($username ? " (@".kvl_bot_h($username).")" : "")."\n"
             ."🆔 Chat ID: <code>".kvl_bot_h($fromId)."</code>\n"
             ."💬 ".kvl_bot_h(mb_substr($text,0,1000))."\n"
-            ."🔗 Panel: ".kvl_bot_h($panelName)."\n"
-            ."👑 @KAMLESHMODZZ | 📢 @SRCWALA1";
+            ."🔗 Panel: ".kvl_bot_h($panelName);
         kvl_bot_send($token,$ownerChat,$ownerText);
     }
 

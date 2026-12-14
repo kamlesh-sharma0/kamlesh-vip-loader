@@ -1,4 +1,5 @@
 <?php
+// CREATE BY @KAMLESHMODZZ CHANNEL LINK @SRCWALA1
 declare(strict_types=1);
 
 /**
@@ -119,7 +120,6 @@ function kvl_seed(PDO $pdo): void
         'brand'        => 'KAMLESH',
         'tagline'      => 'VIP PANEL',
         'contact'      => '@KAMLESHMODZZ',
-        'channel'      => '@SRCWALA1',
         'mod'          => 'KAMLESH LOADER',
         'floatText'    => 'KAMLESH VIP • SAFE • FAST',
         'currency'     => 'USD',

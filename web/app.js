@@ -1019,6 +1019,10 @@ document.addEventListener("click", (e) => {
 });
 
 document.addEventListener("input", (e) => {
+  if (e.target.id === "showLoginPass") {
+    const pw = $("#loginPassword");
+    if (pw) pw.type = e.target.checked ? "text" : "password";
+  }
   if (e.target.id === "genDevices" || e.target.id === "genCount" || e.target.id === "genDuration") updatePrice();
   if (e.target.id === "keySearch") { keySearch = e.target.value; renderKeys(); }
   if (e.target.id === "userSearch") { userSearch = e.target.value; renderUsers(); }

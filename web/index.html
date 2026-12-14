@@ -72,20 +72,20 @@
     <form class="auth-form" id="loginForm">
       <label class="field">
         <span>Username</span>
-        <input class="input" name="username" value="kamlesh" autocomplete="username" required>
+        <input class="input" name="username" value="kamlesh" autocomplete="username" autocapitalize="none" spellcheck="false" required>
       </label>
       <label class="field">
         <span>Password</span>
-        <input class="input" type="password" name="password" placeholder="apna password" autocomplete="current-password" required>
+        <input class="input" type="password" id="loginPassword" name="password" placeholder="apna password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required>
       </label>
       <div class="auth-row">
-        <label class="check"><input type="checkbox" checked> Remember me</label>
+        <label class="check"><input type="checkbox" id="showLoginPass"> Show password</label>
         <span class="link" data-toast="Password bhool gaye? Owner se reset karwao.">Forgot password?</span>
       </div>
       <button class="btn btn-block" type="submit">
         <svg class="i"><use href="#i-logout"/></svg> Sign In
       </button>
-      <div class="auth-note">Real login — apna registered username aur password daalo. Naya account owner ke referral code se banta hai.</div>
+      <div class="auth-note">Username: <b>kamlesh</b> (sab lowercase). Password case-sensitive hai — exact daalo. Naya account owner ke referral code se banta hai.</div>
     </form>
 
     <form class="auth-form hidden" id="signupForm">

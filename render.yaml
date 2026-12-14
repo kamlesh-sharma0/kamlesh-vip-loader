@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: kamlesh-vip-loader
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: OWNER_USERNAME
+        value: kamlesh
+      - key: OWNER_NAME
+        value: Kamlesh
+      - key: OWNER_PASSWORD
+        sync: false
+      - key: LOADER_API_KEY
+        sync: false
+      - key: APP_DEBUG
+        value: "0"

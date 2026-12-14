@@ -1,0 +1,12 @@
+.git
+.gitignore
+.github
+web/README.md
+web/.nojekyll
+server/writable/*
+!server/writable/.gitkeep
+**/*.sqlite
+**/*.sqlite-journal
+**/*.sqlite-wal
+**/*.sqlite-shm
+.DS_Store

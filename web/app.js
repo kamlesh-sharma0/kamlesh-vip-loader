@@ -5,7 +5,26 @@
 const $  = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 const ic = (name, cls = "i") => `<svg class="${cls}"><use href="#i-${name}"/></svg>`;
-const STORE = "kamlesh_vip_demo_v3";
+const STORE = "kamlesh_vip_panel_v1";
+const TOKEN_KEY = "kamlesh_vip_token";
+let authToken = "";
+try { authToken = localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { authToken = ""; }
+
+/* ------------------------------ real backend API ------------------------------ */
+async function api(path, opts = {}) {
+  const headers = { Accept: "application/json" };
+  if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+  if (authToken) headers.Authorization = "Bearer " + authToken;
+  const res = await fetch("/api" + path, {
+    method: opts.method || "GET",
+    headers,
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
+  });
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* non-JSON */ }
+  if (!res.ok) throw new Error((data && data.error) || ("Request failed (" + res.status + ")"));
+  return data;
+}
 
 const defaultAppearance = { logo: "K", accent: "#0b63e5", size: "normal", font: "inter" };
 const SIZE_PX = { compact: 16, normal: 17.5, large: 19, xl: 21 };
@@ -106,7 +125,70 @@ function load() {
   }
 }
 function save() {
-  try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { /* demo */ }
+  try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { /* private mode */ }
+  if (!authToken) return;
+  clearTimeout(save._timer);
+  save._timer = setTimeout(pushState, 450);
+}
+
+let syncBusy = false;
+let syncAgain = false;
+async function pushState() {
+  if (syncBusy) { syncAgain = true; return; }
+  syncBusy = true;
+  try {
+    await api("/bootstrap", { method: "PUT", body: { state } });
+  } catch (err) {
+    toast("Save failed: " + err.message, "err");
+  } finally {
+    syncBusy = false;
+    if (syncAgain) { syncAgain = false; pushState(); }
+  }
+}
+
+function applyServerState(data) {
+  const base = seedState();
+  const s = (data && data.state) || {};
+  state = {
+    ...base,
+    ...s,
+    announcement: { ...base.announcement, ...(s.announcement || {}) },
+    appearance: { ...base.appearance, ...(s.appearance || {}) },
+    plans: Array.isArray(s.plans) && s.plans.length ? s.plans : base.plans,
+    keys: Array.isArray(s.keys) ? s.keys : [],
+    users: Array.isArray(s.users) ? s.users : [],
+    refs: Array.isArray(s.refs) ? s.refs : []
+  };
+  if (data && data.user) {
+    state.userName = data.user.fullname || data.user.username || state.userName;
+    state.username = data.user.username || "";
+    state.role = data.user.role || "reseller";
+  }
+  applyBrand();
+}
+
+async function refreshFromServer() {
+  const data = await api("/bootstrap");
+  applyServerState(data);
+  renderAll();
+  return data;
+}
+
+function applyRole() {
+  const isOwner = (state.role || "owner") === "owner";
+  const ownerOnly = ["owner", "pricing", "users", "referral", "settings"];
+  $$("[data-page]").forEach(el => {
+    if (ownerOnly.includes(el.dataset.page)) el.classList.toggle("hidden", !isOwner);
+  });
+  if (!isOwner && ownerOnly.includes(window.__currentPage)) go("dashboard");
+}
+
+async function logout() {
+  try { await api("/auth/logout", { method: "POST" }); } catch (e) { /* already gone */ }
+  authToken = "";
+  try { localStorage.removeItem(TOKEN_KEY); } catch (e) { /* private mode */ }
+  showAuth();
+  toast("Logged out");
 }
 function money(n) {
   return state.currency + " " + Number(n || 0).toLocaleString("en-US");
@@ -415,6 +497,7 @@ function updatePrice() {
 
 /* ------------------------------ navigation ------------------------------ */
 function go(page) {
+  window.__currentPage = page;
   $$(".page").forEach(p => p.classList.toggle("hidden", p.id !== "page-" + page));
   $$(".nav-link").forEach(b => b.classList.toggle("active", b.dataset.page === page));
   $$("#bottomNav button").forEach(b => b.classList.toggle("active", b.dataset.page === page && !b.hasAttribute("data-goto-generate")));
@@ -442,8 +525,8 @@ function showShell(name) {
   $("#authScreen").classList.add("hidden");
   $("#shell").classList.remove("hidden");
   renderAll();
+  applyRole();
   go("dashboard");
-  save();
 }
 function showAuth() {
   $("#shell").classList.add("hidden");
@@ -617,30 +700,44 @@ function addUserModal() {
     <div class="modal-body">
       <div class="form-grid">
         <label class="field span-2"><span>Username</span><input class="input" id="nuName" placeholder="e.g. rahul02"></label>
+        <label class="field span-2"><span>Password</span><input class="input" id="nuPass" type="text" placeholder="kam se kam 6 characters"></label>
         <label class="field"><span>Role</span>
           <select class="select" id="nuRole"><option>Reseller</option><option>Admin</option><option>Owner</option></select>
         </label>
         <label class="field"><span>Starting saldo</span><input class="input" id="nuSaldo" type="number" min="0" value="0"></label>
       </div>
+      <p class="modal-note" style="margin-top:12px">User ko yehi username/password se login karna hoga. Password abhi note kar lo.</p>
     </div>
     <div class="modal-foot">
       <button class="btn btn-ghost" data-close>Cancel</button>
       <button class="btn" id="doUser">${ic("plus")} Create User</button>
     </div>`);
-  $("#doUser").addEventListener("click", () => {
+  $("#doUser").addEventListener("click", async () => {
     const name = $("#nuName").value.trim();
-    if (!name) { toast("Username likho", "err"); return; }
+    const password = $("#nuPass").value;
+    if (!/^[a-zA-Z0-9_]{4,25}$/.test(name)) { toast("Username 4-25 characters, letters/numbers/_", "err"); return; }
+    if (password.length < 6) { toast("Password kam se kam 6 characters", "err"); return; }
     if (state.users.some(u => u.name.toLowerCase() === name.toLowerCase())) { toast("Username already exists", "err"); return; }
-    state.users.unshift({
-      id: Date.now(),
-      name,
-      role: $("#nuRole").value,
-      keys: 0,
-      saldo: String(parseInt($("#nuSaldo").value || "0", 10)),
-      status: "Active"
-    });
-    save(); renderAll(); closeModal();
-    toast("User created successfully");
+    const btn = $("#doUser");
+    btn.disabled = true;
+    try {
+      const data = await api("/users", {
+        method: "POST",
+        body: {
+          username: name,
+          password,
+          role: $("#nuRole").value,
+          saldo: Math.max(0, parseInt($("#nuSaldo").value || "0", 10))
+        }
+      });
+      state.users.unshift(data.user);
+      save(); renderAll(); closeModal();
+      toast("User created — password yaad rakhna");
+    } catch (err) {
+      toast(err.message, "err");
+    } finally {
+      btn.disabled = false;
+    }
   });
 }
 
@@ -747,11 +844,9 @@ function handleAction(action) {
     });
   }
   if (action === "reset-demo") {
-    confirmDialog("Reset demo data?", "Mock keys, users aur settings seed state par chali jayengi.", "Reset Demo", () => {
-      state = seedState();
-      save(); renderAll(); go("dashboard");
-      toast("Demo data reset");
-    });
+    refreshFromServer()
+      .then(() => toast("Server se fresh data load ho gaya"))
+      .catch(err => toast(err.message, "err"));
   }
 }
 
@@ -772,15 +867,24 @@ function handleUserAction(act, id) {
   const u = state.users.find(x => x.id === id);
   if (!u) return;
   if (act === "ban-user") {
-    u.status = u.status === "Banned" ? "Active" : "Banned";
-    save(); renderUsers();
-    toast(`${u.name} ${u.status === "Banned" ? "banned" : "unbanned"}`);
+    const nextStatus = u.status === "Banned" ? 1 : 0;
+    api(`/users/${id}`, { method: "PATCH", body: { status: nextStatus } })
+      .then(data => {
+        u.status = data.user.status;
+        renderUsers();
+        toast(`${u.name} ${u.status === "Banned" ? "banned" : "unbanned"}`);
+      })
+      .catch(err => toast(err.message, "err"));
   }
   if (act === "make-owner") {
     confirmDialog("Make owner?", `${u.name} ko full owner access mil jayega.`, "Make Owner", () => {
-      u.role = "Owner";
-      save(); renderUsers();
-      toast(`${u.name} is now an Owner`);
+      api(`/users/${id}`, { method: "PATCH", body: { role: "Owner" } })
+        .then(data => {
+          u.role = data.user.role;
+          renderUsers();
+          toast(`${u.name} is now an Owner`);
+        })
+        .catch(err => toast(err.message, "err"));
     }, false);
   }
 }
@@ -883,7 +987,7 @@ document.addEventListener("click", (e) => {
   }
   if (e.target.closest("#bellBtn")) { toast("3 new notifications · all keys healthy"); return; }
   if (e.target.closest("#avatarBtn")) { go("settings"); return; }
-  if (e.target.closest("#logoutBtn")) { showAuth(); toast("Logged out (demo)"); return; }
+  if (e.target.closest("#logoutBtn")) { logout(); return; }
 
   if (e.target.closest("#addCreditsBtn") || e.target.closest("#addCreditsBtn2")) { creditsModal(); return; }
   if (e.target.closest("#exportCsvBtn")) { exportCsv(); return; }
@@ -920,21 +1024,50 @@ document.addEventListener("input", (e) => {
   }
 });
 
-$("#loginForm").addEventListener("submit", (e) => {
+$("#loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const fd = new FormData(e.target);
-  const name = (fd.get("username") || "Kamlesh").toString().trim() || "Kamlesh";
-  showShell(name.charAt(0).toUpperCase() + name.slice(1));
-  toast("Welcome back, " + state.userName);
+  const username = (fd.get("username") || "").toString().trim();
+  const password = (fd.get("password") || "").toString();
+  const btn = e.target.querySelector('button[type="submit"]');
+  if (btn) btn.disabled = true;
+  try {
+    const data = await api("/auth/login", { method: "POST", body: { username, password } });
+    authToken = data.token;
+    try { localStorage.setItem(TOKEN_KEY, authToken); } catch (err) { /* private mode */ }
+    const boot = await api("/bootstrap");
+    applyServerState(boot);
+    showShell();
+    toast("Welcome back, " + state.userName);
+  } catch (err) {
+    toast(err.message, "err");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 });
 
-$("#signupForm").addEventListener("submit", (e) => {
+$("#signupForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const fd = new FormData(e.target);
-  const name = (fd.get("username") || "Kamlesh").toString().trim() || "Kamlesh";
-  const ref = (fd.get("referral") || "").toString().trim();
-  showShell(name);
-  toast(ref ? `Account created · referral ${ref} applied` : "Account created successfully");
+  const username = (fd.get("username") || "").toString().trim();
+  const email = (fd.get("email") || "").toString().trim();
+  const password = (fd.get("password") || "").toString();
+  const referral = (fd.get("referral") || "").toString().trim();
+  const btn = e.target.querySelector('button[type="submit"]');
+  if (btn) btn.disabled = true;
+  try {
+    const data = await api("/auth/register", { method: "POST", body: { username, email, password, referral } });
+    authToken = data.token;
+    try { localStorage.setItem(TOKEN_KEY, authToken); } catch (err) { /* private mode */ }
+    const boot = await api("/bootstrap");
+    applyServerState(boot);
+    showShell();
+    toast("Account created · referral " + referral + " applied");
+  } catch (err) {
+    toast(err.message, "err");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 });
 
 $("#genForm").addEventListener("submit", generateKeys);
@@ -1027,4 +1160,16 @@ function savePricing() {
   renderDurationSelect();
   updatePrice();
   renderAll();
+
+  if (authToken) {
+    api("/bootstrap")
+      .then(data => { applyServerState(data); showShell(); })
+      .catch(() => {
+        authToken = "";
+        try { localStorage.removeItem(TOKEN_KEY); } catch (e) { /* private mode */ }
+        showAuth();
+      });
+  } else {
+    showAuth();
+  }
 })();

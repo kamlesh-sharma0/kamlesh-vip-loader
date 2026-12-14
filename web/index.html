@@ -76,16 +76,16 @@
       </label>
       <label class="field">
         <span>Password</span>
-        <input class="input" type="password" name="password" value="demo123" autocomplete="current-password" required>
+        <input class="input" type="password" name="password" placeholder="apna password" autocomplete="current-password" required>
       </label>
       <div class="auth-row">
         <label class="check"><input type="checkbox" checked> Remember me</label>
-        <span class="link" data-toast="Password reset link demo mode me off hai.">Forgot password?</span>
+        <span class="link" data-toast="Password bhool gaye? Owner se reset karwao.">Forgot password?</span>
       </div>
       <button class="btn btn-block" type="submit">
         <svg class="i"><use href="#i-logout"/></svg> Sign In
       </button>
-      <div class="auth-note">Demo preview — koi bhi username / password chalega. Data sirf is browser me mock hai.</div>
+      <div class="auth-note">Real login — apna registered username aur password daalo. Naya account owner ke referral code se banta hai.</div>
     </form>
 
     <form class="auth-form hidden" id="signupForm">
@@ -102,13 +102,13 @@
         <input class="input" type="password" name="password" placeholder="At least 6 characters" required>
       </label>
       <label class="field">
-        <span>Referral code <em style="font-weight:500;color:#97a5b9">(optional)</em></span>
-        <input class="input" name="referral" placeholder="e.g. KAMLESH10">
+        <span>Referral code</span>
+        <input class="input" name="referral" placeholder="owner se lo, e.g. KAMLESH10" required>
       </label>
       <button class="btn btn-block" type="submit">
         <svg class="i"><use href="#i-spark"/></svg> Create Account
       </button>
-      <div class="auth-note">Registration demo hai — referral code try kar sakte ho.</div>
+      <div class="auth-note">Invitation only — owner ka valid referral code chahiye. Account real database me banega.</div>
     </form>
 
     <div class="auth-foot">© 2026 KAMLESH VIP PANEL · All rights reserved</div>
@@ -162,7 +162,7 @@
       <button class="nav-link" data-page="settings"><svg class="i"><use href="#i-gear"/></svg> Settings</button>
       <button class="nav-link" id="logoutBtn"><svg class="i"><use href="#i-logout"/></svg> Logout</button>
 
-      <div class="side-foot"><b>KAMLESH VIP PANEL</b><br>v1.1 · Premium UI demo<br>Render + Neon ready</div>
+      <div class="side-foot"><b>KAMLESH VIP PANEL</b><br>v2.0 · Live backend<br>Render + Neon DB</div>
     </aside>
     <div class="scrim" id="scrim"></div>
 
@@ -263,7 +263,7 @@
           </section>
         </div>
 
-        <div class="footer-note">© 2026 <b>KAMLESH VIP PANEL</b> · UI demo preview · mock data only</div>
+        <div class="footer-note">© 2026 <b>KAMLESH VIP PANEL</b> · Live panel · real accounts & keys</div>
       </section>
 
       <!-- ================= KEYS ================= -->
@@ -430,7 +430,7 @@
           </div>
           <div class="action-grid">
             <button class="action-tile danger" data-action="delete-all-keys"><span class="icon-tile red"><svg class="i"><use href="#i-trash"/></svg></span><span>Reset All Keys<small>Saari keys delete karo</small></span></button>
-            <button class="action-tile danger" data-action="reset-demo"><span class="icon-tile red"><svg class="i"><use href="#i-refresh"/></svg></span><span>Reset Demo Data<small>Seed data wapas lao</small></span></button>
+            <button class="action-tile danger" data-action="reset-demo"><span class="icon-tile red"><svg class="i"><use href="#i-refresh"/></svg></span><span>Reload From Server<small>Fresh DB data load karo</small></span></button>
           </div>
         </section>
 
@@ -721,12 +721,12 @@
           <div class="card-head">
             <div class="card-title">
               <span class="icon-tile red"><svg class="i"><use href="#i-alert"/></svg></span>
-              <div>Demo Utilities</div>
+              <div>Data Tools</div>
             </div>
           </div>
           <div class="between">
             <div class="small muted">Data browser localStorage me save hota hai. Reset karne par seed data wapas aa jayega.</div>
-            <button class="btn btn-danger btn-sm" data-action="reset-demo"><svg class="i"><use href="#i-refresh"/></svg> Reset Demo</button>
+            <button class="btn btn-danger btn-sm" data-action="reset-demo"><svg class="i"><use href="#i-refresh"/></svg> Reload Data</button>
           </div>
         </section>
 

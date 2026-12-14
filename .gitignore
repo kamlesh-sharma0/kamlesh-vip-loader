@@ -1,0 +1,4 @@
+.DS_Store
+server/writable/*.sqlite
+server/writable/*.sqlite-*
+*.log

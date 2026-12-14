@@ -1,45 +1,64 @@
-# KAMLESH VIP PANEL — Live UI Demo
+# KAMLESH VIP PANEL
 
-Premium VipLoader-style licence panel UI, branded for **KAMLESH**.
+Premium VipLoader-style licence panel, branded for **KAMLESH**.
 
-Live: **https://kamlesh-vip-loader.onrender.com**
+## Live
 
-Backup: https://kamlesh-sharma0.github.io/kamlesh-vip-loader/
+| Host | URL |
+|---|---|
+| Main (Render) | https://kamlesh-vip-loader.onrender.com |
+| Backup (GitHub Pages static UI) | https://kamlesh-sharma0.github.io/kamlesh-vip-loader/ |
+| GitHub repo | https://github.com/kamlesh-sharma0/kamlesh-vip-loader |
 
-## What is this
+## What works now (real backend)
 
-The first **UI demo** of the panel — light premium theme, blue accent, mobile-first.
-All data is mock data stored in the browser (`localStorage`), so every visit is safe
-to test. The real backend (accounts, keys, database, loader API) comes next.
+- **Real login / register** (token auth, password hashing)
+- Registration is **invite-only** (valid referral code required)
+- **Real keys**: generate, copy, extend, delete, purge, export CSV
+- **Real plans / pricing** saved in DB
+- **Real users**: owner can add user (password set by owner), ban/unban, make owner
+- **Real referrals**: owner generates one-use codes
+- **Real settings**: branding, appearance, announcement, maintenance/float/safe toggles
+- Role rules: owner sees everything; admin/reseller see only their own keys
+- Loader check endpoint: `GET /api/loader/check?key=YOUR_KEY`
 
-## Screens
+## Stack
 
-- Login / Sign up (demo — any username/password works)
-- Dashboard — saldo, stats, key generator with live price, recent keys
-- Keys — search, status filters, copy, extend, delete, CSV export
-- Owner Control Hub — purge keys, reset devices, batch extend, announcements
-- Pricing Manager — editable PKR plans, currency switcher
-- Users — owner/admin/reseller, ban/unban, make owner
-- Referrals — one-use code generator
-- Settings — Appearance Studio (logo, accent colour, text size, font, live preview),
-  branding, contact, mod name, maintenance / floating text / safe mode
+- Frontend: static HTML/CSS/JS (`web/`)
+- Backend: plain PHP 8 + PDO (`server/`)
+- DB: PostgreSQL on Neon (production) / SQLite locally
+- Deploy: Docker web service on Render
 
-## Run locally
+## Local run
 
 ```sh
-python3 -m http.server 8093
+cd /data/user/0/ai.antigem/files/home/projects/kamlesh-vip-loader
+OWNER_USERNAME=kamlesh OWNER_PASSWORD=kamlesh@123 OWNER_NAME=Kamlesh \
+  SQLITE_PATH="$PWD/server/writable/app.sqlite" \
+  php -S 127.0.0.1:8099 server/dev-server.php
 ```
 
-Open http://localhost:8093
+Open http://127.0.0.1:8099
 
-Demo login: any username/password (`kamlesh` / `demo123` is prefilled).
+Default owner (first boot only):
+- username: `kamlesh` (or `OWNER_USERNAME`)
+- password: `kamlesh@123` (or `OWNER_PASSWORD`)
 
-## Next phase
+## Render + Neon deploy
 
-CodeIgniter 4 backend + Neon PostgreSQL, then deploy on Render as
-`kamlesh-vip-loader.onrender.com`. Need the Render service and Neon
-`DATABASE_URL` to complete it.
+Set env vars on Render:
 
----
+- `DATABASE_URL` = Neon Postgres URL
+- `OWNER_USERNAME` = owner login (default `kamlesh`)
+- `OWNER_PASSWORD` = strong owner password (**set this**)
+- `OWNER_NAME` = `Kamlesh`
+- `LOADER_API_KEY` = optional secret for `/api/loader/check`
 
-© 2026 KAMLESH VIP PANEL · UI demo only
+Health check: `/api/health`
+
+## Notes
+
+- Old demo v1 (localStorage-only) is preserved in git history.
+- DB tables use `kvl_` prefix so they can safely coexist in a shared Neon DB.
+
+© 2026 KAMLESH VIP PANEL

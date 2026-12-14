@@ -1,0 +1,683 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * KAMLESH VIP PANEL — backend core.
+ * Plain PHP + PDO. SQLite locally, PostgreSQL (Neon) in production.
+ */
+
+const KVL_SCHEMA_VERSION = '1';
+const KVL_DEFAULT_APPEARANCE = '{"logo":"K","accent":"#0b63e5","size":"normal","font":"inter"}';
+const KVL_DEFAULT_ANNOUNCEMENT = '{"text":"⚡ New BGMI 3.2 keys live — instant delivery, 24×7 support.","style":"Info","active":true}';
+
+function kvl_now(?int $ts = null): string
+{
+    return date('Y-m-d H:i:s', $ts ?? time());
+}
+
+function kvl_driver(): string
+{
+    return $GLOBALS['kvl_driver'] ?? 'sqlite';
+}
+
+function kvl_db(): PDO
+{
+    static $pdo = null;
+    if ($pdo instanceof PDO) {
+        return $pdo;
+    }
+
+    $url = (string) (getenv('DATABASE_URL') ?: '');
+    if ($url !== '') {
+        $parts = parse_url($url);
+        if ($parts === false || empty($parts['host'])) {
+            throw new RuntimeException('Invalid DATABASE_URL');
+        }
+        parse_str($parts['query'] ?? '', $query);
+        $sslmode = $query['sslmode'] ?? 'require';
+        $dsn = 'pgsql:host=' . $parts['host']
+            . ';port=' . ($parts['port'] ?? 5432)
+            . ';dbname=' . ltrim($parts['path'] ?? '/postgres', '/')
+            . ';sslmode=' . $sslmode;
+        $pdo = new PDO($dsn, urldecode($parts['user'] ?? ''), urldecode($parts['pass'] ?? ''), [
+            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_STRINGIFY_FETCHES  => false,
+            PDO::ATTR_TIMEOUT            => 15,
+        ]);
+        $GLOBALS['kvl_driver'] = 'pgsql';
+    } else {
+        $file = (string) (getenv('SQLITE_PATH') ?: dirname(__DIR__) . '/writable/app.sqlite');
+        $dir = dirname($file);
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0770, true);
+        }
+        $pdo = new PDO('sqlite:' . $file, null, null, [
+            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_STRINGIFY_FETCHES  => false,
+        ]);
+        $pdo->exec('PRAGMA journal_mode=WAL');
+        $pdo->exec('PRAGMA busy_timeout=5000');
+        $pdo->exec('PRAGMA foreign_keys=ON');
+        $GLOBALS['kvl_driver'] = 'sqlite';
+    }
+
+    kvl_migrate($pdo);
+    kvl_seed($pdo);
+    return $pdo;
+}
+
+function kvl_migrate(PDO $pdo): void
+{
+    $pdo->exec('CREATE TABLE IF NOT EXISTS kvl_meta (k TEXT PRIMARY KEY, v TEXT)');
+
+    $st = $pdo->prepare('SELECT v FROM kvl_meta WHERE k = ?');
+    $st->execute(['schema_version']);
+    $current = (string) ($st->fetchColumn() ?: '');
+    if ($current === KVL_SCHEMA_VERSION) {
+        return;
+    }
+
+    $file = __DIR__ . '/schema_' . kvl_driver() . '.sql';
+    $sql = file_get_contents($file);
+    if ($sql === false) {
+        throw new RuntimeException('Schema file missing: ' . $file);
+    }
+    foreach (array_filter(array_map('trim', explode(';', $sql))) as $statement) {
+        $pdo->exec($statement);
+    }
+
+    $up = $pdo->prepare('INSERT INTO kvl_meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v');
+    $up->execute(['schema_version', KVL_SCHEMA_VERSION]);
+}
+
+function kvl_seed(PDO $pdo): void
+{
+    $count = (int) $pdo->query('SELECT COUNT(*) FROM kvl_users')->fetchColumn();
+    if ($count === 0) {
+        $username = strtolower(trim((string) (getenv('OWNER_USERNAME') ?: 'kamlesh')));
+        $password = (string) (getenv('OWNER_PASSWORD') ?: 'kamlesh@123');
+        $fullname = trim((string) (getenv('OWNER_NAME') ?: 'Kamlesh')) ?: 'Kamlesh';
+        $st = $pdo->prepare(
+            'INSERT INTO kvl_users (username, fullname, email, password_hash, role, status, saldo, created_at)
+             VALUES (?, ?, ?, ?, ?, 1, 0, ?)'
+        );
+        $st->execute([$username, $fullname, '', password_hash($password, PASSWORD_DEFAULT), 'owner', kvl_now()]);
+    }
+
+    $defaults = [
+        'brand'        => 'KAMLESH',
+        'tagline'      => 'VIP PANEL',
+        'contact'      => '@KAMLESHMODZZ',
+        'mod'          => 'KAMLESH LOADER',
+        'floatText'    => 'KAMLESH VIP • SAFE • FAST',
+        'currency'     => 'PKR',
+        'saldo'        => '0',
+        'maint'        => '0',
+        'floatOn'      => '1',
+        'safe'         => '1',
+        'bannerHidden' => '0',
+        'announcement' => KVL_DEFAULT_ANNOUNCEMENT,
+        'appearance'   => KVL_DEFAULT_APPEARANCE,
+    ];
+    $ins = $pdo->prepare('INSERT INTO kvl_settings (skey, svalue) VALUES (?, ?) ON CONFLICT (skey) DO NOTHING');
+    foreach ($defaults as $key => $value) {
+        $ins->execute([$key, $value]);
+    }
+
+    $plans = (int) $pdo->query('SELECT COUNT(*) FROM kvl_plans')->fetchColumn();
+    if ($plans === 0) {
+        $seed = [
+            [1, 2,    '2 Hours',  '',       80],
+            [2, 5,    '5 Hours',  '',       150],
+            [3, 12,   '12 Hours', '',       250],
+            [4, 24,   '1 Day',    'Popular', 350],
+            [5, 72,   '3 Days',   '',       500],
+            [6, 168,  '1 Week',   'Best',   800],
+            [7, 720,  '1 Month',  '',       1500],
+            [8, 2160, '3 Months', '',       3200],
+            [9, 0,    'Lifetime', 'Lifetime', 6000],
+        ];
+        $st = $pdo->prepare('INSERT INTO kvl_plans (id, hours, label, tag, per, sort_order) VALUES (?, ?, ?, ?, ?, ?)');
+        foreach ($seed as $i => $row) {
+            $st->execute([$row[0], $row[1], $row[2], $row[3], $row[4], $i]);
+        }
+    }
+}
+
+/* ------------------------------ HTTP helpers ------------------------------ */
+
+function kvl_json(array $data, int $status = 200): void
+{
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store, max-age=0');
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+function kvl_fail(string $message, int $status = 400): void
+{
+    kvl_json(['error' => $message], $status);
+}
+
+function kvl_body(): array
+{
+    $raw = file_get_contents('php://input');
+    if ($raw === false || $raw === '') {
+        return [];
+    }
+    if (strlen($raw) > 2 * 1024 * 1024) {
+        kvl_fail('Request too large', 413);
+    }
+    $data = json_decode($raw, true);
+    if (!is_array($data)) {
+        kvl_fail('Invalid JSON body', 400);
+    }
+    return $data;
+}
+
+function kvl_client_ip(): string
+{
+    foreach (['HTTP_CF_CONNECTING_IP', 'HTTP_X_FORWARDED_FOR', 'REMOTE_ADDR'] as $key) {
+        $value = $_SERVER[$key] ?? '';
+        if ($value === '') {
+            continue;
+        }
+        $first = trim(explode(',', $value)[0]);
+        if (filter_var($first, FILTER_VALIDATE_IP)) {
+            return $first;
+        }
+    }
+    return '0.0.0.0';
+}
+
+/* ------------------------------ sanitising ------------------------------ */
+
+function kvl_str($value, int $max = 200): string
+{
+    if (!is_scalar($value)) {
+        return '';
+    }
+    $value = trim((string) $value);
+    $value = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/u', '', $value) ?? '';
+    return mb_substr($value, 0, $max);
+}
+
+function kvl_int($value, int $default = 0, ?int $min = null, ?int $max = null): int
+{
+    if (!is_numeric($value)) {
+        return $default;
+    }
+    $n = (int) $value;
+    if ($min !== null && $n < $min) {
+        $n = $min;
+    }
+    if ($max !== null && $n > $max) {
+        $n = $max;
+    }
+    return $n;
+}
+
+function kvl_bool($value): string
+{
+    return !empty($value) ? '1' : '0';
+}
+
+function kvl_role(string $role): string
+{
+    $role = strtolower(trim($role));
+    return in_array($role, ['owner', 'admin', 'reseller'], true) ? $role : 'reseller';
+}
+
+function kvl_role_label(string $role): string
+{
+    return ['owner' => 'Owner', 'admin' => 'Admin', 'reseller' => 'Reseller'][$role] ?? 'Reseller';
+}
+
+/* ------------------------------ settings ------------------------------ */
+
+function kvl_setting(string $key, string $default = ''): string
+{
+    $st = kvl_db()->prepare('SELECT svalue FROM kvl_settings WHERE skey = ?');
+    $st->execute([$key]);
+    $value = $st->fetchColumn();
+    return $value === false || $value === null ? $default : (string) $value;
+}
+
+function kvl_set_setting(string $key, string $value): void
+{
+    $st = kvl_db()->prepare(
+        'INSERT INTO kvl_settings (skey, svalue) VALUES (?, ?) ON CONFLICT (skey) DO UPDATE SET svalue = excluded.svalue'
+    );
+    $st->execute([$key, $value]);
+}
+
+/* ------------------------------ auth ------------------------------ */
+
+function kvl_issue_token(int $userId): string
+{
+    $raw = bin2hex(random_bytes(32));
+    $st = kvl_db()->prepare('INSERT INTO kvl_tokens (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)');
+    $st->execute([hash('sha256', $raw), $userId, kvl_now(), kvl_now(time() + 60 * 60 * 24 * 30)]);
+    return $raw;
+}
+
+function kvl_bearer(): ?string
+{
+    $header = (string) ($_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
+    if ($header === '' && function_exists('apache_request_headers')) {
+        foreach (apache_request_headers() as $name => $value) {
+            if (strcasecmp($name, 'Authorization') === 0) {
+                $header = (string) $value;
+                break;
+            }
+        }
+    }
+    if (preg_match('/^\s*Bearer\s+(.+?)\s*$/i', $header, $m)) {
+        return $m[1];
+    }
+    return null;
+}
+
+function kvl_current_user(): ?array
+{
+    $token = kvl_bearer();
+    if ($token === null || $token === '') {
+        return null;
+    }
+    $st = kvl_db()->prepare(
+        'SELECT u.* FROM kvl_tokens t JOIN kvl_users u ON u.id = t.user_id
+         WHERE t.token_hash = ? AND t.expires_at > ? AND u.status = 1 LIMIT 1'
+    );
+    $st->execute([hash('sha256', $token), kvl_now()]);
+    $user = $st->fetch();
+    return $user ?: null;
+}
+
+function kvl_require_auth(?string $role = null): array
+{
+    $user = kvl_current_user();
+    if ($user === null) {
+        kvl_fail('Login required', 401);
+    }
+    if ($role !== null && $user['role'] !== $role) {
+        kvl_fail('Owner access required', 403);
+    }
+    return $user;
+}
+
+/* ------------------------------ login throttle ------------------------------ */
+
+function kvl_login_blocked(string $username, string $ip): bool
+{
+    $st = kvl_db()->prepare('SELECT COUNT(*) FROM kvl_attempts WHERE username = ? AND ip = ? AND attempted_at > ?');
+    $st->execute([$username, $ip, kvl_now(time() - 600)]);
+    return (int) $st->fetchColumn() >= 8;
+}
+
+function kvl_login_failed(string $username, string $ip): void
+{
+    $st = kvl_db()->prepare('INSERT INTO kvl_attempts (username, ip, attempted_at) VALUES (?, ?, ?)');
+    $st->execute([$username, $ip, kvl_now()]);
+    if (random_int(1, 25) === 1) {
+        kvl_db()->prepare('DELETE FROM kvl_attempts WHERE attempted_at < ?')->execute([kvl_now(time() - 86400)]);
+    }
+}
+
+function kvl_login_ok(string $username, string $ip): void
+{
+    $st = kvl_db()->prepare('DELETE FROM kvl_attempts WHERE username = ? AND ip = ?');
+    $st->execute([$username, $ip]);
+}
+
+/* ------------------------------ state ------------------------------ */
+
+function kvl_key_label(?string $createdAt, string $stored): string
+{
+    if ($stored !== '') {
+        return $stored;
+    }
+    if (!$createdAt) {
+        return '';
+    }
+    $ts = strtotime($createdAt) ?: time();
+    $day = date('Y-m-d', $ts);
+    if ($day === date('Y-m-d')) {
+        return 'Today, ' . date('H:i', $ts);
+    }
+    if ($day === date('Y-m-d', time() - 86400)) {
+        return 'Yesterday';
+    }
+    return date('d M Y', $ts);
+}
+
+function kvl_state(array $user): array
+{
+    $pdo = kvl_db();
+    $settings = [];
+    foreach ($pdo->query('SELECT skey, svalue FROM kvl_settings') as $row) {
+        $settings[$row['skey']] = $row['svalue'];
+    }
+
+    $plans = [];
+    foreach ($pdo->query('SELECT id, hours, label, tag, per FROM kvl_plans ORDER BY sort_order, id') as $row) {
+        $plans[] = [
+            'id'    => (int) $row['id'],
+            'hours' => (int) $row['hours'],
+            'label' => (string) $row['label'],
+            'tag'   => (string) $row['tag'],
+            'per'   => (int) $row['per'],
+        ];
+    }
+
+    $isOwner = $user['role'] === 'owner';
+    $isStaff = in_array($user['role'], ['owner', 'admin'], true);
+
+    if ($isStaff) {
+        $rows = $pdo->query('SELECT * FROM kvl_keys ORDER BY id DESC')->fetchAll();
+    } else {
+        $st = $pdo->prepare('SELECT * FROM kvl_keys WHERE owner_id = ? ORDER BY id DESC');
+        $st->execute([(int) $user['id']]);
+        $rows = $st->fetchAll();
+    }
+    $keys = [];
+    foreach ($rows as $row) {
+        $keys[] = [
+            'id'        => (int) $row['id'],
+            'code'      => (string) $row['code'],
+            'game'      => (string) $row['game'],
+            'planLabel' => (string) $row['plan_label'],
+            'devices'   => (int) $row['devices'],
+            'max'       => (int) $row['max_devices'],
+            'status'    => (string) $row['status'],
+            'created'   => kvl_key_label($row['created_at'], (string) $row['created_label']),
+        ];
+    }
+
+    $userRows = [];
+    if ($isStaff) {
+        $userRows = $pdo->query(
+            'SELECT u.id, u.username, u.role, u.status, u.saldo,
+                    (SELECT COUNT(*) FROM kvl_keys k WHERE k.owner_id = u.id) AS key_count
+             FROM kvl_users u ORDER BY u.id'
+        )->fetchAll();
+    } else {
+        $st = $pdo->prepare(
+            'SELECT u.id, u.username, u.role, u.status, u.saldo,
+                    (SELECT COUNT(*) FROM kvl_keys k WHERE k.owner_id = u.id) AS key_count
+             FROM kvl_users u WHERE u.id = ?'
+        );
+        $st->execute([(int) $user['id']]);
+        $userRows = $st->fetchAll();
+    }
+    $users = [];
+    foreach ($userRows as $row) {
+        $role = (string) $row['role'];
+        $users[] = [
+            'id'     => (int) $row['id'],
+            'name'   => (string) $row['username'],
+            'role'   => kvl_role_label($role),
+            'keys'   => (int) $row['key_count'],
+            'saldo'  => $role === 'owner' ? 'Unlimited' : (int) $row['saldo'],
+            'status' => ((int) $row['status']) === 1 ? 'Active' : 'Banned',
+        ];
+    }
+
+    $refs = [];
+    if ($isOwner) {
+        foreach ($pdo->query('SELECT * FROM kvl_refs ORDER BY id DESC')->fetchAll() as $row) {
+            $refs[] = [
+                'id'      => (int) $row['id'],
+                'code'    => (string) $row['code'],
+                'level'   => kvl_role_label((string) $row['role']),
+                'saldo'   => (int) $row['saldo'],
+                'days'    => (int) $row['days'],
+                'used'    => (int) $row['used'],
+                'created' => kvl_key_label($row['created_at'], (string) $row['created_label']),
+            ];
+        }
+    }
+
+    $appearance = json_decode($settings['appearance'] ?? KVL_DEFAULT_APPEARANCE, true);
+    $announcement = json_decode($settings['announcement'] ?? KVL_DEFAULT_ANNOUNCEMENT, true);
+
+    return [
+        'userName'     => $user['fullname'] !== '' ? (string) $user['fullname'] : ucfirst((string) $user['username']),
+        'brand'        => $settings['brand'] ?? 'KAMLESH',
+        'tagline'      => $settings['tagline'] ?? 'VIP PANEL',
+        'contact'      => $settings['contact'] ?? '',
+        'mod'          => $settings['mod'] ?? 'KAMLESH LOADER',
+        'floatText'    => $settings['floatText'] ?? '',
+        'saldo'        => (int) ($settings['saldo'] ?? 0),
+        'currency'     => $settings['currency'] ?? 'PKR',
+        'announcement' => is_array($announcement) ? $announcement : json_decode(KVL_DEFAULT_ANNOUNCEMENT, true),
+        'maint'        => ($settings['maint'] ?? '0') === '1',
+        'floatOn'      => ($settings['floatOn'] ?? '1') === '1',
+        'safe'         => ($settings['safe'] ?? '1') === '1',
+        'bannerHidden' => ($settings['bannerHidden'] ?? '0') === '1',
+        'appearance'   => is_array($appearance) ? $appearance : json_decode(KVL_DEFAULT_APPEARANCE, true),
+        'plans'        => $plans,
+        'keys'         => $keys,
+        'users'        => $users,
+        'refs'         => $refs,
+    ];
+}
+
+function kvl_save_state(array $user, array $state): void
+{
+    $pdo = kvl_db();
+    $isOwner = $user['role'] === 'owner';
+
+    $pdo->beginTransaction();
+    try {
+        if ($isOwner) {
+            kvl_save_settings($state);
+            if (isset($state['plans']) && is_array($state['plans'])) {
+                kvl_save_plans($state['plans']);
+            }
+            if (isset($state['refs']) && is_array($state['refs'])) {
+                kvl_save_refs($state['refs'], (int) $user['id']);
+            }
+        }
+        if (isset($state['keys']) && is_array($state['keys'])) {
+            kvl_save_keys($state['keys'], $user, $isOwner);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+function kvl_save_settings(array $state): void
+{
+    $strings = ['brand', 'tagline', 'contact', 'mod', 'floatText', 'currency'];
+    foreach ($strings as $key) {
+        if (array_key_exists($key, $state)) {
+            kvl_set_setting($key, kvl_str($state[$key], $key === 'contact' ? 80 : 60));
+        }
+    }
+    if (array_key_exists('saldo', $state)) {
+        kvl_set_setting('saldo', (string) kvl_int($state['saldo'], 0, 0, PHP_INT_MAX));
+    }
+    foreach (['maint', 'floatOn', 'safe', 'bannerHidden'] as $key) {
+        if (array_key_exists($key, $state)) {
+            kvl_set_setting($key, kvl_bool($state[$key]));
+        }
+    }
+    if (isset($state['announcement']) && is_array($state['announcement'])) {
+        $a = [
+            'text'   => kvl_str($state['announcement']['text'] ?? '', 180),
+            'style'  => kvl_str($state['announcement']['style'] ?? 'Info', 20),
+            'active' => !empty($state['announcement']['active']),
+        ];
+        kvl_set_setting('announcement', json_encode($a, JSON_UNESCAPED_UNICODE));
+    }
+    if (isset($state['appearance']) && is_array($state['appearance'])) {
+        $ap = [
+            'logo'   => kvl_str($state['appearance']['logo'] ?? 'K', 4) ?: 'K',
+            'accent' => kvl_str($state['appearance']['accent'] ?? '#0b63e5', 9),
+            'size'   => kvl_str($state['appearance']['size'] ?? 'normal', 12),
+            'font'   => kvl_str($state['appearance']['font'] ?? 'inter', 12),
+        ];
+        if (!preg_match('/^#[0-9a-fA-F]{6}$/', $ap['accent'])) {
+            $ap['accent'] = '#0b63e5';
+        }
+        if (!in_array($ap['size'], ['compact', 'normal', 'large', 'xl'], true)) {
+            $ap['size'] = 'normal';
+        }
+        if (!in_array($ap['font'], ['inter', 'system', 'rounded', 'serif'], true)) {
+            $ap['font'] = 'inter';
+        }
+        kvl_set_setting('appearance', json_encode($ap, JSON_UNESCAPED_UNICODE));
+    }
+}
+
+function kvl_save_plans(array $plans): void
+{
+    $pdo = kvl_db();
+    $pdo->exec('DELETE FROM kvl_plans');
+    $st = $pdo->prepare('INSERT INTO kvl_plans (id, hours, label, tag, per, sort_order) VALUES (?, ?, ?, ?, ?, ?)');
+    $seen = [];
+    $order = 0;
+    foreach ($plans as $plan) {
+        if (!is_array($plan)) {
+            continue;
+        }
+        $id = kvl_int($plan['id'] ?? 0, 0, 1);
+        if ($id === 0) {
+            $id = (int) round(microtime(true) * 1000) + $order;
+        }
+        if (isset($seen[$id])) {
+            continue;
+        }
+        $seen[$id] = true;
+        $st->execute([
+            $id,
+            kvl_int($plan['hours'] ?? 0, 0, 0, 100000),
+            kvl_str($plan['label'] ?? 'Plan', 60) ?: 'Plan',
+            kvl_str($plan['tag'] ?? '', 20),
+            kvl_int($plan['per'] ?? 0, 0, 0, PHP_INT_MAX),
+            $order++,
+        ]);
+    }
+}
+
+function kvl_save_refs(array $refs, int $createdBy): void
+{
+    $pdo = kvl_db();
+    $pdo->exec('DELETE FROM kvl_refs');
+    $st = $pdo->prepare(
+        'INSERT INTO kvl_refs (id, code, role, saldo, days, used, max_uses, created_label, created_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    $seenId = [];
+    $seenCode = [];
+    foreach ($refs as $ref) {
+        if (!is_array($ref)) {
+            continue;
+        }
+        $id = kvl_int($ref['id'] ?? 0, 0, 1);
+        if ($id === 0) {
+            $id = (int) round(microtime(true) * 1000);
+        }
+        $code = strtoupper(kvl_str($ref['code'] ?? '', 30));
+        if ($code === '' || isset($seenId[$id]) || isset($seenCode[$code])) {
+            continue;
+        }
+        $seenId[$id] = true;
+        $seenCode[$code] = true;
+        $st->execute([
+            $id,
+            $code,
+            kvl_role((string) ($ref['level'] ?? 'reseller')),
+            kvl_int($ref['saldo'] ?? 0, 0, 0, PHP_INT_MAX),
+            kvl_int($ref['days'] ?? 30, 30, 1, 3650),
+            kvl_int($ref['used'] ?? 0, 0, 0, PHP_INT_MAX),
+            1,
+            kvl_str($ref['created'] ?? 'Just now', 40),
+            $createdBy,
+            kvl_now(),
+        ]);
+    }
+}
+
+function kvl_save_keys(array $keys, array $user, bool $isOwner): void
+{
+    $pdo = kvl_db();
+
+    $owners = [];
+    $created = [];
+    foreach ($pdo->query('SELECT id, owner_id, created_at FROM kvl_keys') as $row) {
+        $owners[(string) $row['id']] = (int) $row['owner_id'];
+        $created[(string) $row['id']] = (string) $row['created_at'];
+    }
+
+    if ($isOwner) {
+        $pdo->exec('DELETE FROM kvl_keys');
+    } else {
+        $pdo->prepare('DELETE FROM kvl_keys WHERE owner_id = ?')->execute([(int) $user['id']]);
+    }
+
+    $st = $pdo->prepare(
+        'INSERT INTO kvl_keys (id, code, game, plan_label, devices, max_devices, status, created_label, owner_id, expires_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+
+    $seenId = [];
+    $seenCode = [];
+    foreach ($keys as $key) {
+        if (!is_array($key)) {
+            continue;
+        }
+        $id = kvl_int($key['id'] ?? 0, 0, 1);
+        $code = strtoupper(kvl_str($key['code'] ?? '', 80));
+        if ($id === 0 || $code === '' || !preg_match('/^[A-Z0-9_-]{6,80}$/', $code)) {
+            continue;
+        }
+        if (isset($seenId[$id]) || isset($seenCode[$code])) {
+            continue;
+        }
+        $seenId[$id] = true;
+        $seenCode[$code] = true;
+
+        $status = strtolower(kvl_str($key['status'] ?? 'unused', 20));
+        if (!in_array($status, ['active', 'unused', 'expired'], true)) {
+            $status = 'unused';
+        }
+        $ownerId = $isOwner && isset($owners[(string) $id]) ? $owners[(string) $id] : (int) $user['id'];
+
+        $st->execute([
+            $id,
+            $code,
+            kvl_str($key['game'] ?? 'BGMI', 40) ?: 'BGMI',
+            kvl_str($key['planLabel'] ?? '', 60),
+            kvl_int($key['devices'] ?? 0, 0, 0, 1000),
+            kvl_int($key['max'] ?? 1, 1, 1, 1000),
+            $status,
+            kvl_str($key['created'] ?? '', 40),
+            $ownerId,
+            null,
+            $created[(string) $id] ?? kvl_now(),
+            kvl_now(),
+        ]);
+    }
+}
+
+/* ------------------------------ user shaping ------------------------------ */
+
+function kvl_shape_user(array $row): array
+{
+    return [
+        'id'     => (int) $row['id'],
+        'name'   => (string) $row['username'],
+        'role'   => kvl_role_label((string) $row['role']),
+        'keys'   => 0,
+        'saldo'  => (string) $row['role'] === 'owner' ? 'Unlimited' : (int) $row['saldo'],
+        'status' => ((int) $row['status']) === 1 ? 'Active' : 'Banned',
+    ];
+}

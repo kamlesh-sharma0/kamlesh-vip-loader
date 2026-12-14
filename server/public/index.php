@@ -1,0 +1,366 @@
+<?php
+declare(strict_types=1);
+
+require __DIR__ . '/../src/bootstrap.php';
+
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: DENY');
+header('Referrer-Policy: same-origin');
+
+$method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+$path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+$path = rtrim($path, '/');
+if ($path === '') {
+    $path = '/';
+}
+
+if ($method === 'OPTIONS') {
+    http_response_code(204);
+    exit;
+}
+
+try {
+    kvl_route($method, $path);
+} catch (Throwable $e) {
+    error_log('[kvl] ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
+    $debug = getenv('APP_DEBUG') === '1';
+    kvl_json(['error' => $debug ? $e->getMessage() : 'Server error'], 500);
+}
+
+function kvl_route(string $method, string $path): void
+{
+    if ($path === '/api/health' && $method === 'GET') {
+        $pdo = kvl_db();
+        $pdo->query('SELECT 1');
+        kvl_json([
+            'ok'      => true,
+            'driver'  => kvl_driver(),
+            'schema'  => KVL_SCHEMA_VERSION,
+            'time'    => date('c'),
+        ]);
+    }
+
+    if ($path === '/api/auth/login' && $method === 'POST') {
+        kvl_login();
+    }
+    if ($path === '/api/auth/register' && $method === 'POST') {
+        kvl_register();
+    }
+    if ($path === '/api/auth/logout' && $method === 'POST') {
+        $token = kvl_bearer();
+        if ($token) {
+            kvl_db()->prepare('DELETE FROM kvl_tokens WHERE token_hash = ?')->execute([hash('sha256', $token)]);
+        }
+        kvl_json(['ok' => true]);
+    }
+    if ($path === '/api/auth/me' && $method === 'GET') {
+        $user = kvl_require_auth();
+        kvl_json(['ok' => true, 'user' => kvl_public_user($user)]);
+    }
+    if ($path === '/api/auth/password' && $method === 'POST') {
+        kvl_change_password();
+    }
+
+    if ($path === '/api/bootstrap' && $method === 'GET') {
+        $user = kvl_require_auth();
+        kvl_json(['ok' => true, 'user' => kvl_public_user($user), 'state' => kvl_state($user)]);
+    }
+    if ($path === '/api/bootstrap' && $method === 'PUT') {
+        $user = kvl_require_auth();
+        $body = kvl_body();
+        $state = $body['state'] ?? $body;
+        if (!is_array($state) || !isset($state['keys']) || !is_array($state['keys'])) {
+            kvl_fail('Invalid state payload', 422);
+        }
+        kvl_save_state($user, $state);
+        kvl_json(['ok' => true, 'savedAt' => date('c')]);
+    }
+
+    if ($path === '/api/users' && $method === 'POST') {
+        kvl_create_user();
+    }
+    if (preg_match('#^/api/users/(\d+)$#', $path, $m) && $method === 'PATCH') {
+        kvl_update_user((int) $m[1]);
+    }
+
+    if ($path === '/api/loader/check' && $method === 'GET') {
+        kvl_loader_check();
+    }
+
+    kvl_fail('Not found', 404);
+}
+
+/* ------------------------------ auth routes ------------------------------ */
+
+function kvl_public_user(array $user): array
+{
+    return [
+        'id'       => (int) $user['id'],
+        'username' => (string) $user['username'],
+        'fullname' => (string) $user['fullname'],
+        'role'     => (string) $user['role'],
+        'saldo'    => (int) $user['saldo'],
+    ];
+}
+
+function kvl_login(): void
+{
+    $body = kvl_body();
+    $username = strtolower(kvl_str($body['username'] ?? '', 25));
+    $password = (string) ($body['password'] ?? '');
+
+    if ($username === '' || $password === '') {
+        kvl_fail('Username aur password dono chahiye', 422);
+    }
+    $ip = kvl_client_ip();
+    if (kvl_login_blocked($username, $ip)) {
+        kvl_fail('Bahut zyada attempts ho gaye. 10 minute baad try karo.', 429);
+    }
+
+    $st = kvl_db()->prepare('SELECT * FROM kvl_users WHERE username = ? LIMIT 1');
+    $st->execute([$username]);
+    $user = $st->fetch();
+
+    if (!$user || !password_verify($password, (string) $user['password_hash'])) {
+        kvl_login_failed($username, $ip);
+        kvl_fail('Username ya password galat hai', 401);
+    }
+    if ((int) $user['status'] !== 1) {
+        kvl_fail('Ye account banned hai. Owner se contact karo.', 403);
+    }
+
+    kvl_login_ok($username, $ip);
+    $token = kvl_issue_token((int) $user['id']);
+    kvl_json(['ok' => true, 'token' => $token, 'user' => kvl_public_user($user)]);
+}
+
+function kvl_register(): void
+{
+    $body = kvl_body();
+    $username = strtolower(kvl_str($body['username'] ?? '', 25));
+    $fullname = kvl_str($body['fullname'] ?? '', 40);
+    $email = kvl_str($body['email'] ?? '', 80);
+    $password = (string) ($body['password'] ?? '');
+    $referral = strtoupper(kvl_str($body['referral'] ?? '', 30));
+
+    if (!preg_match('/^[a-z0-9_]{4,25}$/i', $username)) {
+        kvl_fail('Username 4-25 characters, sirf letters/numbers/underscore', 422);
+    }
+    if (strlen($password) < 6 || strlen($password) > 100) {
+        kvl_fail('Password kam se kam 6 characters ka hona chahiye', 422);
+    }
+    if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        kvl_fail('Email valid nahi hai', 422);
+    }
+    if ($referral === '') {
+        kvl_fail('Referral code required hai', 422);
+    }
+
+    $pdo = kvl_db();
+    $st = $pdo->prepare('SELECT * FROM kvl_users WHERE username = ? LIMIT 1');
+    $st->execute([$username]);
+    if ($st->fetch()) {
+        kvl_fail('Ye username already taken hai', 409);
+    }
+
+    $st = $pdo->prepare('SELECT * FROM kvl_refs WHERE code = ? LIMIT 1');
+    $st->execute([$referral]);
+    $ref = $st->fetch();
+    if (!$ref) {
+        kvl_fail('Referral code galat hai', 422);
+    }
+    $maxUses = (int) $ref['max_uses'];
+    if ($maxUses > 0 && (int) $ref['used'] >= $maxUses) {
+        kvl_fail('Ye referral code use ho chuka hai', 422);
+    }
+
+    $role = kvl_role((string) $ref['role']);
+    if ($role === 'owner') {
+        $role = 'admin';
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $st = $pdo->prepare(
+            'INSERT INTO kvl_users (username, fullname, email, password_hash, role, status, saldo, created_at)
+             VALUES (?, ?, ?, ?, ?, 1, ?, ?)'
+        );
+        $st->execute([
+            $username,
+            $fullname !== '' ? $fullname : $username,
+            $email,
+            password_hash($password, PASSWORD_DEFAULT),
+            $role,
+            (int) $ref['saldo'],
+            kvl_now(),
+        ]);
+        $userId = (int) $pdo->lastInsertId();
+        $pdo->prepare('UPDATE kvl_refs SET used = used + 1 WHERE id = ?')->execute([(int) $ref['id']]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+
+    $st = $pdo->prepare('SELECT * FROM kvl_users WHERE id = ?');
+    $st->execute([$userId]);
+    $user = $st->fetch();
+
+    $token = kvl_issue_token($userId);
+    kvl_json(['ok' => true, 'token' => $token, 'user' => kvl_public_user($user)], 201);
+}
+
+function kvl_change_password(): void
+{
+    $user = kvl_require_auth();
+    $body = kvl_body();
+    $current = (string) ($body['current'] ?? '');
+    $new = (string) ($body['new'] ?? '');
+
+    if (!password_verify($current, (string) $user['password_hash'])) {
+        kvl_fail('Current password galat hai', 401);
+    }
+    if (strlen($new) < 6 || strlen($new) > 100) {
+        kvl_fail('Naya password kam se kam 6 characters ka hona chahiye', 422);
+    }
+
+    $pdo = kvl_db();
+    $pdo->prepare('UPDATE kvl_users SET password_hash = ?, updated_at = ? WHERE id = ?')
+        ->execute([password_hash($new, PASSWORD_DEFAULT), kvl_now(), (int) $user['id']]);
+    $pdo->prepare('DELETE FROM kvl_tokens WHERE user_id = ?')->execute([(int) $user['id']]);
+    $token = kvl_issue_token((int) $user['id']);
+    kvl_json(['ok' => true, 'token' => $token]);
+}
+
+/* ------------------------------ user routes ------------------------------ */
+
+function kvl_create_user(): void
+{
+    kvl_require_auth('owner');
+    $body = kvl_body();
+    $username = strtolower(kvl_str($body['username'] ?? '', 25));
+    $fullname = kvl_str($body['fullname'] ?? '', 40);
+    $password = (string) ($body['password'] ?? '');
+    $role = kvl_role((string) ($body['role'] ?? 'reseller'));
+    $saldo = kvl_int($body['saldo'] ?? 0, 0, 0, PHP_INT_MAX);
+
+    if (!preg_match('/^[a-z0-9_]{4,25}$/i', $username)) {
+        kvl_fail('Username 4-25 characters, sirf letters/numbers/underscore', 422);
+    }
+    if (strlen($password) < 6 || strlen($password) > 100) {
+        kvl_fail('Password kam se kam 6 characters ka hona chahiye', 422);
+    }
+
+    $pdo = kvl_db();
+    $st = $pdo->prepare('SELECT id FROM kvl_users WHERE username = ? LIMIT 1');
+    $st->execute([$username]);
+    if ($st->fetch()) {
+        kvl_fail('Ye username already taken hai', 409);
+    }
+
+    $st = $pdo->prepare(
+        'INSERT INTO kvl_users (username, fullname, email, password_hash, role, status, saldo, created_at)
+         VALUES (?, ?, ?, ?, ?, 1, ?, ?)'
+    );
+    $st->execute([
+        $username,
+        $fullname !== '' ? $fullname : $username,
+        '',
+        password_hash($password, PASSWORD_DEFAULT),
+        $role,
+        $saldo,
+        kvl_now(),
+    ]);
+    $id = (int) $pdo->lastInsertId();
+
+    $st = $pdo->prepare('SELECT * FROM kvl_users WHERE id = ?');
+    $st->execute([$id]);
+    $row = $st->fetch();
+
+    kvl_json(['ok' => true, 'user' => kvl_shape_user($row)], 201);
+}
+
+function kvl_update_user(int $id): void
+{
+    $me = kvl_require_auth('owner');
+    $body = kvl_body();
+    $pdo = kvl_db();
+
+    $st = $pdo->prepare('SELECT * FROM kvl_users WHERE id = ? LIMIT 1');
+    $st->execute([$id]);
+    $target = $st->fetch();
+    if (!$target) {
+        kvl_fail('User nahi mila', 404);
+    }
+
+    $role = array_key_exists('role', $body) ? kvl_role((string) $body['role']) : (string) $target['role'];
+    $status = array_key_exists('status', $body) ? (((int) $body['status']) === 1 ? 1 : 0) : (int) $target['status'];
+    $saldo = array_key_exists('saldo', $body) ? kvl_int($body['saldo'], 0, 0, PHP_INT_MAX) : (int) $target['saldo'];
+
+    if ((int) $target['id'] === (int) $me['id']) {
+        if ($role !== 'owner' || $status !== 1) {
+            kvl_fail('Apna owner account demote ya ban nahi kar sakte', 422);
+        }
+    }
+
+    if ((string) $target['role'] === 'owner' && ($role !== 'owner' || $status !== 1)) {
+        $st = $pdo->prepare('SELECT COUNT(*) FROM kvl_users WHERE role = ? AND status = 1 AND id <> ?');
+        $st->execute(['owner', (int) $target['id']]);
+        if ((int) $st->fetchColumn() === 0) {
+            kvl_fail('Kam se kam ek active owner hona chahiye', 422);
+        }
+    }
+
+    $pdo->prepare('UPDATE kvl_users SET role = ?, status = ?, saldo = ?, updated_at = ? WHERE id = ?')
+        ->execute([$role, $status, $saldo, kvl_now(), $id]);
+
+    $st = $pdo->prepare('SELECT * FROM kvl_users WHERE id = ?');
+    $st->execute([$id]);
+    kvl_json(['ok' => true, 'user' => kvl_shape_user($st->fetch())]);
+}
+
+/* ------------------------------ loader API ------------------------------ */
+
+function kvl_loader_check(): void
+{
+    $secret = (string) (getenv('LOADER_API_KEY') ?: '');
+    if ($secret !== '') {
+        $given = (string) ($_SERVER['HTTP_X_API_KEY'] ?? '');
+        if ($given === '' || !hash_equals($secret, $given)) {
+            kvl_fail('Invalid API key', 401);
+        }
+    }
+
+    $code = strtoupper(kvl_str($_GET['key'] ?? '', 80));
+    if ($code === '') {
+        kvl_fail('key parameter required', 422);
+    }
+
+    $st = kvl_db()->prepare('SELECT * FROM kvl_keys WHERE code = ? LIMIT 1');
+    $st->execute([$code]);
+    $key = $st->fetch();
+
+    if (!$key) {
+        kvl_json(['ok' => true, 'valid' => false, 'reason' => 'not_found']);
+    }
+
+    $expired = $key['expires_at'] !== null && strtotime((string) $key['expires_at']) < time();
+    $valid = (string) $key['status'] !== 'expired' && !$expired;
+
+    kvl_json([
+        'ok'      => true,
+        'valid'   => $valid,
+        'reason'  => $valid ? 'ok' : 'expired',
+        'key'     => [
+            'code'       => (string) $key['code'],
+            'game'       => (string) $key['game'],
+            'plan'       => (string) $key['plan_label'],
+            'status'     => (string) $key['status'],
+            'devices'    => (int) $key['devices'],
+            'maxDevices' => (int) $key['max_devices'],
+            'expiresAt'  => $key['expires_at'],
+        ],
+    ]);
+}

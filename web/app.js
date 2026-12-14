@@ -1268,7 +1268,7 @@ function savePricing() {
 /* ------------------------------ boot ------------------------------ */
 (function init() {
   const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", year: "numeric" });
-  $("#todayLine").textContent = today + " · Today's overview — keys, users and system status in one place.";
+  $("#todayLine").textContent = "";
   applyBrand();
   renderDurationSelect();
   updatePrice();

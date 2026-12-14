@@ -81,6 +81,7 @@ const seedState = () => ({
   brand: "KAMLESH",
   tagline: "VIP PANEL",
   contact: "@KAMLESHMODZZ",
+  channel: "@SRCWALA1",
   mod: "KAMLESH LOADER",
   floatText: "KAMLESH VIP • SAFE • FAST",
   saldo: 1845200,
@@ -604,6 +605,7 @@ function renderBrandInputs() {
   $("#setBrand").value = state.brand;
   $("#setTagline").value = state.tagline;
   $("#setContact").value = state.contact;
+  if ($("#setChannel")) $("#setChannel").value = state.channel || "@SRCWALA1";
   $("#setMod").value = state.mod;
   $("#setFloat").value = state.floatText;
   if ($("#currencySel")) $("#currencySel").value = state.currency;
@@ -1369,6 +1371,8 @@ $("#settingsForm").addEventListener("submit", (e) => {
   state.brand = $("#setBrand").value.trim() || "KAMLESH";
   state.tagline = $("#setTagline").value.trim() || "VIP PANEL";
   state.contact = $("#setContact").value.trim();
+  const ch = $("#setChannel");
+  if (ch) state.channel = ch.value.trim() || "@SRCWALA1";
   state.mod = $("#setMod").value.trim();
   save(); applyBrand(); renderBrandInputs();
   toast("Settings saved successfully");

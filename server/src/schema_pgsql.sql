@@ -1,3 +1,4 @@
+-- OWNER: @KAMLESHMODZZ | CHANNEL: @SRCWALA1
 -- KAMLESH VIP PANEL — PostgreSQL schema (Render + Neon production)
 CREATE TABLE IF NOT EXISTS kvl_meta (
   k TEXT PRIMARY KEY,
@@ -33,6 +34,9 @@ CREATE TABLE IF NOT EXISTS kvl_attempts (
 );
 CREATE INDEX IF NOT EXISTS kvl_attempts_lookup ON kvl_attempts(username, ip, attempted_at);
 
+
+-- CONTACT: @KAMLESHMODZZ
+-- CHANNEL: @SRCWALA1
 CREATE TABLE IF NOT EXISTS kvl_settings (
   skey TEXT PRIMARY KEY,
   svalue TEXT
@@ -47,6 +51,7 @@ CREATE TABLE IF NOT EXISTS kvl_plans (
   sort_order INTEGER NOT NULL DEFAULT 0
 );
 
+-- OWNER: @KAMLESHMODZZ | CHANNEL: @SRCWALA1
 CREATE TABLE IF NOT EXISTS kvl_keys (
   id BIGINT PRIMARY KEY,
   code TEXT NOT NULL UNIQUE,
@@ -64,6 +69,7 @@ CREATE TABLE IF NOT EXISTS kvl_keys (
 CREATE INDEX IF NOT EXISTS kvl_keys_owner ON kvl_keys(owner_id);
 CREATE INDEX IF NOT EXISTS kvl_keys_code ON kvl_keys(code);
 
+-- OWNER: @KAMLESHMODZZ | CHANNEL: @SRCWALA1
 CREATE TABLE IF NOT EXISTS kvl_refs (
   id BIGINT PRIMARY KEY,
   code TEXT NOT NULL UNIQUE,

@@ -409,7 +409,7 @@ function kvl_bot_connect(): void
     $res = kvl_http_json('https://api.telegram.org/bot' . $token . '/setWebhook', [
         'url' => $webhook,
         'drop_pending_updates' => true,
-        'allowed_updates' => ['message'],
+        'allowed_updates' => ['message', 'callback_query'],
     ]);
     if (empty($res['ok'])) {
         $desc = $res['data']['description'] ?? $res['error'] ?? 'Telegram API error';

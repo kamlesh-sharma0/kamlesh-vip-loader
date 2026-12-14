@@ -193,15 +193,13 @@ function kvl_register(): void
     }
 
     $role = kvl_role((string) $ref['role']);
-    if ($role === 'owner') {
-        $role = 'admin';
-    }
+    $saldo = (int) $ref['saldo'];
 
     $pdo->beginTransaction();
     try {
         $st = $pdo->prepare(
-            'INSERT INTO kvl_users (username, fullname, email, password_hash, role, status, saldo, created_at)
-             VALUES (?, ?, ?, ?, ?, 1, ?, ?)'
+            'INSERT INTO kvl_users (username, fullname, email, password_hash, role, status, saldo, created_at, created_by)
+             VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)'
         );
         $st->execute([
             $username,
@@ -209,8 +207,9 @@ function kvl_register(): void
             $email,
             password_hash($password, PASSWORD_DEFAULT),
             $role,
-            (int) $ref['saldo'],
+            $saldo,
             kvl_now(),
+            $ref['created_by'] ?? null,
         ]);
         $userId = (int) $pdo->lastInsertId();
         $pdo->prepare('UPDATE kvl_refs SET used = used + 1 WHERE id = ?')->execute([(int) $ref['id']]);

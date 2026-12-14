@@ -68,6 +68,17 @@ function kvl_db(): PDO
     return $pdo;
 }
 
+function kvl_ensure_column(PDO $pdo, string $table, string $column, string $ddl): void
+{
+    try {
+        if (kvl_driver() === 'sqlite') {
+            $cols = $pdo->query("PRAGMA table_info(" . $table . ")")->fetchAll();
+            foreach ($cols as $c) { if ((string)($c['name'] ?? '') === $column) return; }
+        }
+        $pdo->exec("ALTER TABLE {$table} ADD COLUMN {$ddl}");
+    } catch (Throwable $e) { /* ignore */ }
+}
+
 function kvl_migrate(PDO $pdo): void
 {
     $pdo->exec('CREATE TABLE IF NOT EXISTS kvl_meta (k TEXT PRIMARY KEY, v TEXT)');
@@ -75,21 +86,19 @@ function kvl_migrate(PDO $pdo): void
     $st = $pdo->prepare('SELECT v FROM kvl_meta WHERE k = ?');
     $st->execute(['schema_version']);
     $current = (string) ($st->fetchColumn() ?: '');
-    if ($current === KVL_SCHEMA_VERSION) {
-        return;
+    if ($current !== KVL_SCHEMA_VERSION) {
+        $file = __DIR__ . '/schema_' . kvl_driver() . '.sql';
+        $sql = file_get_contents($file);
+        if ($sql === false) {
+            throw new RuntimeException('Schema file missing: ' . $file);
+        }
+        foreach (array_filter(array_map('trim', explode(';', $sql))) as $statement) {
+            $pdo->exec($statement);
+        }
+        $up = $pdo->prepare('INSERT INTO kvl_meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v');
+        $up->execute(['schema_version', KVL_SCHEMA_VERSION]);
     }
-
-    $file = __DIR__ . '/schema_' . kvl_driver() . '.sql';
-    $sql = file_get_contents($file);
-    if ($sql === false) {
-        throw new RuntimeException('Schema file missing: ' . $file);
-    }
-    foreach (array_filter(array_map('trim', explode(';', $sql))) as $statement) {
-        $pdo->exec($statement);
-    }
-
-    $up = $pdo->prepare('INSERT INTO kvl_meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v');
-    $up->execute(['schema_version', KVL_SCHEMA_VERSION]);
+    kvl_ensure_column($pdo, 'kvl_users', 'created_by', kvl_driver()==='sqlite' ? 'created_by INTEGER' : 'created_by BIGINT');
 }
 
 function kvl_seed(PDO $pdo): void
@@ -302,10 +311,37 @@ function kvl_require_auth(?string $role = null): array
     if ($user === null) {
         kvl_fail('Login required', 401);
     }
-    if ($role !== null && $user['role'] !== $role) {
-        kvl_fail('Owner access required', 403);
+    if ($role !== null) {
+        $allowed = is_array($role) ? $role : [$role];
+        if (!in_array((string) $user['role'], $allowed, true)) {
+            kvl_fail('Access denied', 403);
+        }
     }
     return $user;
+}
+
+function kvl_public_user(array $user): array
+{
+    $role = (string) $user['role'];
+    $isOwner = $role === 'owner';
+    $isAdmin = $role === 'admin';
+    return [
+        'id'       => (int) $user['id'],
+        'username' => (string) $user['username'],
+        'fullname' => (string) $user['fullname'],
+        'email'    => (string) ($user['email'] ?? ''),
+        'role'     => $role,
+        'status'   => (int) $user['status'],
+        'saldo'    => $isOwner ? 'Unlimited' : (int) $user['saldo'],
+        'perms'    => [
+            'owner_panel' => $isOwner,
+            'manage_users' => $isOwner || $isAdmin,
+            'create_referral' => $isOwner || $isAdmin,
+            'see_referrals' => $isOwner || $isAdmin,
+            'settings_studio' => $isOwner,
+            'bot_board' => $isOwner,
+        ],
+    ];
 }
 
 /* ------------------------------ login throttle ------------------------------ */
@@ -373,6 +409,7 @@ function kvl_state(array $user): array
     }
 
     $isOwner = $user['role'] === 'owner';
+    $isAdmin = $user['role'] === 'admin';
     $isStaff = in_array($user['role'], ['owner', 'admin'], true);
 
     if ($isStaff) {
@@ -397,12 +434,20 @@ function kvl_state(array $user): array
     }
 
     $userRows = [];
-    if ($isStaff) {
+    if ($isOwner) {
         $userRows = $pdo->query(
             'SELECT u.id, u.username, u.role, u.status, u.saldo,
                     (SELECT COUNT(*) FROM kvl_keys k WHERE k.owner_id = u.id) AS key_count
              FROM kvl_users u ORDER BY u.id'
         )->fetchAll();
+    } elseif ($isAdmin) {
+        $st = $pdo->prepare(
+            'SELECT u.id, u.username, u.role, u.status, u.saldo,
+                    (SELECT COUNT(*) FROM kvl_keys k WHERE k.owner_id = u.id) AS key_count
+             FROM kvl_users u WHERE u.id = ? OR u.created_by = ? ORDER BY u.id'
+        );
+        $st->execute([(int) $user['id'], (int) $user['id']]);
+        $userRows = $st->fetchAll();
     } else {
         $st = $pdo->prepare(
             'SELECT u.id, u.username, u.role, u.status, u.saldo,
@@ -427,26 +472,31 @@ function kvl_state(array $user): array
 
     $refs = [];
     if ($isOwner) {
-        foreach ($pdo->query('SELECT * FROM kvl_refs ORDER BY id DESC')->fetchAll() as $row) {
-            $refs[] = [
-                'id'      => (int) $row['id'],
-                'code'    => (string) $row['code'],
-                'level'   => kvl_role_label((string) $row['role']),
-                'saldo'   => (int) $row['saldo'],
-                'days'    => (int) $row['days'],
-                'used'    => (int) $row['used'],
-                'created' => kvl_key_label($row['created_at'], (string) $row['created_label']),
-            ];
-        }
+        $refRows = $pdo->query('SELECT * FROM kvl_refs ORDER BY id DESC')->fetchAll();
+    } elseif ($isAdmin) {
+        $st = $pdo->prepare('SELECT * FROM kvl_refs WHERE created_by = ? ORDER BY id DESC');
+        $st->execute([(int) $user['id']]);
+        $refRows = $st->fetchAll();
+    } else {
+        $refRows = [];
+    }
+    foreach ($refRows as $row) {
+        $refs[] = [
+            'id'      => (int) $row['id'],
+            'code'    => (string) $row['code'],
+            'level'   => kvl_role_label((string) $row['role']),
+            'saldo'   => (int) $row['saldo'],
+            'days'    => (int) $row['days'],
+            'used'    => (int) $row['used'],
+            'created' => kvl_key_label($row['created_at'], (string) $row['created_label']),
+        ];
     }
 
     $appearance = json_decode($settings['appearance'] ?? KVL_DEFAULT_APPEARANCE, true);
     $announcement = json_decode($settings['announcement'] ?? KVL_DEFAULT_ANNOUNCEMENT, true);
     $bots = json_decode($settings['bots'] ?? '[]', true);
 
-    $wallet = $isOwner
-        ? (int) $pdo->query("SELECT COALESCE(SUM(saldo), 0) FROM kvl_users WHERE role <> 'owner'")->fetchColumn()
-        : (int) $user['saldo'];
+    $wallet = $isOwner ? 'Unlimited' : (int) $user['saldo'];
 
     return [
         'userName'     => $user['fullname'] !== '' ? (string) $user['fullname'] : ucfirst((string) $user['username']),
@@ -483,9 +533,9 @@ function kvl_save_state(array $user, array $state): void
             if (isset($state['plans']) && is_array($state['plans'])) {
                 kvl_save_plans($state['plans']);
             }
-            if (isset($state['refs']) && is_array($state['refs'])) {
-                kvl_save_refs($state['refs'], (int) $user['id']);
-            }
+        }
+        if (($isOwner || (($user['role'] ?? '') === 'admin')) && isset($state['refs']) && is_array($state['refs'])) {
+            kvl_save_refs($state['refs'], $user);
         }
         if (isset($state['keys']) && is_array($state['keys'])) {
             kvl_save_keys($state['keys'], $user, $isOwner);
@@ -587,42 +637,70 @@ function kvl_save_plans(array $plans): void
     }
 }
 
-function kvl_save_refs(array $refs, int $createdBy): void
+function kvl_save_refs(array $refs, array $user): void
 {
     $pdo = kvl_db();
-    $pdo->exec('DELETE FROM kvl_refs');
-    $st = $pdo->prepare(
-        'INSERT INTO kvl_refs (id, code, role, saldo, days, used, max_uses, created_label, created_by, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    );
-    $seenId = [];
-    $seenCode = [];
+    $isOwner = ($user['role'] ?? '') === 'owner';
+    $isAdmin = ($user['role'] ?? '') === 'admin';
+    if (!$isOwner && !$isAdmin) return;
+
+    $existing = [];
+    foreach ($pdo->query('SELECT * FROM kvl_refs') as $row) {
+        $existing[(int)$row['id']] = $row;
+    }
+
+    $keep = [];
     foreach ($refs as $ref) {
-        if (!is_array($ref)) {
-            continue;
-        }
+        if (!is_array($ref)) continue;
         $id = kvl_int($ref['id'] ?? 0, 0, 1);
-        if ($id === 0) {
-            $id = (int) round(microtime(true) * 1000);
-        }
         $code = strtoupper(kvl_str($ref['code'] ?? '', 30));
-        if ($code === '' || isset($seenId[$id]) || isset($seenCode[$code])) {
-            continue;
+        if ($code === '' || !preg_match('/^[A-Z0-9_-]{4,30}$/', $code)) continue;
+
+        $level = strtolower(kvl_str($ref['level'] ?? 'reseller', 20));
+        // admins can only create reseller refs
+        if ($isAdmin) $level = 'reseller';
+        if (!in_array($level, ['owner','admin','reseller'], true)) $level = 'reseller';
+        // only owner can create owner/admin referral
+        if (!$isOwner && in_array($level, ['owner','admin'], true)) $level = 'reseller';
+
+        if ($id > 0 && isset($existing[$id])) {
+            $row = $existing[$id];
+            // only owner or creator can keep/edit
+            if (!$isOwner && (int)$row['created_by'] !== (int)$user['id']) continue;
+            $keep[$id] = true;
+            $pdo->prepare('UPDATE kvl_refs SET code=?, role=?, saldo=?, days=?, created_label=? WHERE id=?')
+                ->execute([
+                    $code,
+                    $level,
+                    kvl_int($ref['saldo'] ?? $row['saldo'], 0, 0, PHP_INT_MAX),
+                    kvl_int($ref['days'] ?? $row['days'], 30, 1, 3650),
+                    kvl_str($ref['created'] ?? $row['created_label'], 40),
+                    $id
+                ]);
+        } else {
+            // create new
+            $id = $id > 0 ? $id : (int) round(microtime(true) * 1000) + random_int(1,999);
+            if (isset($existing[$id])) $id = (int) round(microtime(true) * 1000) + random_int(1000,9999);
+            $pdo->prepare('INSERT INTO kvl_refs (id, code, role, saldo, days, used, max_uses, created_label, created_by, created_at) VALUES (?,?,?,?,?,0,1,?,?,?)')
+                ->execute([
+                    $id, $code, $level,
+                    kvl_int($ref['saldo'] ?? 0, 0, 0, PHP_INT_MAX),
+                    kvl_int($ref['days'] ?? 30, 30, 1, 3650),
+                    kvl_str($ref['created'] ?? 'Just now', 40),
+                    (int)$user['id'],
+                    kvl_now(),
+                ]);
+            $keep[$id] = true;
+            $existing[$id] = ['id'=>$id,'created_by'=>(int)$user['id']];
         }
-        $seenId[$id] = true;
-        $seenCode[$code] = true;
-        $st->execute([
-            $id,
-            $code,
-            kvl_role((string) ($ref['level'] ?? 'reseller')),
-            kvl_int($ref['saldo'] ?? 0, 0, 0, PHP_INT_MAX),
-            kvl_int($ref['days'] ?? 30, 30, 1, 3650),
-            kvl_int($ref['used'] ?? 0, 0, 0, PHP_INT_MAX),
-            1,
-            kvl_str($ref['created'] ?? 'Just now', 40),
-            $createdBy,
-            kvl_now(),
-        ]);
+    }
+
+    // delete removed refs only for owner; admin can delete own
+    foreach ($existing as $id => $row) {
+        if (isset($keep[(int)$id])) continue;
+        if ($isOwner || (int)$row['created_by'] === (int)$user['id']) {
+            $pdo->prepare('DELETE FROM kvl_refs WHERE id=?')->execute([(int)$id]);
+        }
     }
 }
 

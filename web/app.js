@@ -166,6 +166,8 @@ function applyServerState(data) {
     state.userName = data.user.fullname || data.user.username || state.userName;
     state.username = data.user.username || "";
     state.role = data.user.role || "reseller";
+    state.userPerms = data.user.perms || {};
+    state.saldo = (data.user.saldo !== undefined) ? data.user.saldo : state.saldo;
   }
   applyBrand();
 }
@@ -177,19 +179,38 @@ async function refreshFromServer() {
   return data;
 }
 
-function applyRole() {
-  const isOwner = (state.role || "owner") === "owner";
-  const ownerOnlyPages = ["owner", "pricing", "users", "referral", "bots"];
-  $$("[data-page]").forEach(el => {
-    if (ownerOnlyPages.includes(el.dataset.page)) el.classList.toggle("hidden", !isOwner);
-  });
-  $$(".owner-only").forEach(el => el.classList.toggle("hidden", !isOwner));
+function isOwnerRole() { return (state.role || "") === "owner"; }
+function isAdminRole() { return (state.role || "") === "admin"; }
+function canManageUsers() { return isOwnerRole() || isAdminRole(); }
+function canCreateReferral() { return isOwnerRole() || isAdminRole(); }
+function canSeeSettingsStudio() { return isOwnerRole() && (state.userPerms || {}).owner === true; }
+function hasPerm(name) { const p = state.userPerms || {}; return isOwnerRole() ? !!p[name] : false; }
 
-  if (!isOwner && ownerOnlyPages.includes(window.__currentPage)) go("dashboard");
+function applyRole() {
+  const owner = isOwnerRole();
+  const admin = isAdminRole();
+  const canUsers = canManageUsers();
+  const canRef = canCreateReferral();
+
+  $$("[data-page]").forEach(el => {
+    const p = el.dataset.page;
+    if (p === "owner" || p === "pricing" || p === "bots") el.classList.toggle("hidden", !owner);
+    if (p === "users") el.classList.toggle("hidden", !canUsers);
+    if (p === "referral") el.classList.toggle("hidden", !canRef);
+  });
+  $$(".owner-only").forEach(el => el.classList.toggle("hidden", !owner));
+  $$(".main-owner-only").forEach(el => el.classList.toggle("hidden", !(owner && (state.userPerms||{}).settings_studio !== false && (state.username||'').toLowerCase() === 'kamlesh')));
+  $$(".admin-only").forEach(el => el.classList.toggle("hidden", !(owner || admin)));
+  $$(".ref-only").forEach(el => el.classList.toggle("hidden", !canRef));
+
+  const cur = window.__currentPage;
+  if ((cur === "owner" || cur === "pricing" || cur === "bots") && !owner) go("dashboard");
+  if (cur === "users" && !canUsers) go("dashboard");
+  if (cur === "referral" && !canRef) go("dashboard");
+
   const chip = $("#roleChip");
   if (chip) {
-    chip.textContent = state.role === "owner" ? "OWNER" : state.role === "admin" ? "ADMIN" : "RESELLER";
-    chip.classList.toggle("hidden", !chip.textContent.trim());
+    chip.textContent = owner ? "OWNER" : admin ? "ADMIN" : "RESELLER";
   }
   renderBrandInputs();
 }
@@ -424,7 +445,7 @@ function rolePill(role) {
 }
 
 function renderUsers() {
-  const isOwner = (state.role || "owner") === "owner";
+  const owner = isOwnerRole();
   const q = userSearch.trim().toLowerCase();
   const list = state.users.filter(u => !q || u.name.toLowerCase().includes(q) || u.role.toLowerCase().includes(q));
   const box = $("#usersList");
@@ -433,11 +454,11 @@ function renderUsers() {
       <div class="avatar-sm ${u.role === "Owner" ? "violet" : u.role === "Admin" ? "green" : ""}">${esc(u.name.slice(0, 2))}</div>
       <div class="row-main">
         <div class="nm">${esc(u.name)} ${u.role === "Owner" ? `<span class="pill pill-violet">${ic("crown", "i")} Owner</span>` : rolePill(u.role)}</div>
-        <div class="sub">${u.keys} keys · balance ${u.saldo === "Unlimited" ? "Unlimited" : money(u.saldo)} · <span style="color:${u.status === "Banned" ? "var(--red)" : "var(--green)"};font-weight:700">${u.status}</span></div>
+        <div class="sub">${u.keys} keys · balance ${u.saldo === "Unlimited" ? "∞ Unlimited" : money(u.saldo)} · <span style="color:${u.status === "Banned" ? "var(--red)" : "var(--green)"};font-weight:700">${u.status}</span></div>
       </div>
       <div class="row-side">
-        ${isOwner && u.role !== "Owner" ? `<button class="btn btn-soft btn-sm" data-act="make-owner" data-id="${u.id}">${ic("crown")} Make Owner</button>` : ""}
-        ${isOwner ? `<button class="icon-btn ${u.status === "Banned" ? "" : "danger"}" data-act="ban-user" data-id="${u.id}" title="${u.status === "Banned" ? "Unban" : "Ban"}">
+        ${owner && u.role !== "Owner" ? `<button class="btn btn-soft btn-sm" data-act="make-owner" data-id="${u.id}">${ic("crown")} Make Owner</button>` : ""}
+        ${owner ? `<button class="icon-btn ${u.status === "Banned" ? "" : "danger"}" data-act="ban-user" data-id="${u.id}" title="${u.status === "Banned" ? "Unban" : "Ban"}">
           ${ic(u.status === "Banned" ? "check" : "ban")}
         </button>` : ""}
       </div>
@@ -447,7 +468,8 @@ function renderUsers() {
 
 function renderRefs() {
   const box = $("#refList");
-  box.innerHTML = state.refs.length ? state.refs.map(r => `
+  const refs = Array.isArray(state.refs) ? state.refs : [];
+  box.innerHTML = refs.length ? refs.map(r => `
     <div class="row-item">
       <div class="avatar-sm ${r.level === "Owner" ? "violet" : "green"}">${ic("gift")}</div>
       <div class="row-main">
@@ -458,7 +480,7 @@ function renderRefs() {
         <button class="icon-btn" data-act="copy-ref" data-id="${r.id}" title="Copy code">${ic("copy")}</button>
       </div>
     </div>`).join("") : emptyState("gift", "No referral codes", "Create a new code from the form.");
-  $("#refCount").textContent = state.refs.length + " codes";
+  $("#refCount").textContent = refs.length + " codes";
 }
 
 function renderBots() {
@@ -487,11 +509,11 @@ function addBotModal() {
     <div class="modal-body">
       <p class="modal-note">Save your bot details here. This panel keeps bot records for the owner.</p>
       <div class="form-grid" style="margin-top:12px">
-        <label class="field"><span>Bot Name</span><input class="input" id="botName" placeholder="My Music Bot"></label>
+        <label class="field"><span>Bot Name</span><input class="input" id="botName" placeholder="My Bot"></label>
         <label class="field"><span>Bot Username</span><input class="input" id="botUser" placeholder="@mybot"></label>
       </div>
       <label class="field" style="margin-top:10px"><span>Bot Token</span><input class="input" id="botToken" placeholder="123456:ABC..." autocomplete="off"></label>
-      <label class="field" style="margin-top:10px"><span>Note</span><input class="input" id="botNote" placeholder="Music bot"></label>
+      <label class="field" style="margin-top:10px"><span>Note</span><input class="input" id="botNote" placeholder="Telegram Bot"></label>
     </div>
     <div class="modal-foot">
       <button class="btn btn-ghost" data-close>Cancel</button>
@@ -546,18 +568,20 @@ function renderBrandInputs() {
   $("#setFloat").value = state.floatText;
   if ($("#currencySel")) $("#currencySel").value = state.currency;
   syncAppearanceControls();
-  const isOwner = (state.role || "owner") === "owner";
-  $("#heroSaldo").textContent = Number(state.saldo).toLocaleString("en-US");
-  $("#hubSaldo").textContent = Number(state.saldo).toLocaleString("en-US");
-  $("#heroCurrency").textContent = "$";
-  $("#hubCurrency").textContent = "$";
-  $("#sideSaldo").textContent = money(state.saldo);
+  const owner = isOwnerRole();
+  const admin = isAdminRole();
+  const unlimited = (state.role === "owner" && (state.saldo === "Unlimited" || state.saldo === null || state.saldo === undefined));
+  $("#heroSaldo").textContent = unlimited ? "∞" : Number(state.saldo || 0).toLocaleString("en-US");
+  $("#hubSaldo").textContent = unlimited ? "∞" : Number(state.saldo || 0).toLocaleString("en-US");
+  $("#heroCurrency").textContent = unlimited ? "" : "$";
+  $("#hubCurrency").textContent = unlimited ? "" : "$";
+  $("#sideSaldo").textContent = unlimited ? "∞ UNLIMITED" : money(state.saldo || 0);
   const sideLabel = $("#sideSaldoLabel");
-  if (sideLabel) sideLabel.textContent = isOwner ? "TOTAL USER CREDITS" : "MY BALANCE";
+  if (sideLabel) sideLabel.textContent = owner ? "OWNER BALANCE" : (admin ? "MY BALANCE" : "MY BALANCE");
   const sideTag = $("#sideSaldoTag");
-  if (sideTag) sideTag.textContent = isOwner ? "Managed by owner" : "Contact owner to add credits";
+  if (sideTag) sideTag.textContent = owner ? "UNLIMITED" : "";
   const heroLabel = $("#heroLabel");
-  if (heroLabel) heroLabel.textContent = isOwner ? "TOTAL USER CREDITS" : "MY BALANCE";
+  if (heroLabel) heroLabel.textContent = owner ? "OWNER BALANCE" : "MY BALANCE";
   const heroMeta = $("#heroMeta");
   if (heroMeta) heroMeta.textContent = "";
   $("#announceText").value = state.announcement.text;
@@ -588,6 +612,25 @@ function renderSecurity() {
   }
 }
 
+function renderNotifications() {
+  const box = $("#notifList");
+  if (!box) return;
+  const items = [];
+  if (state.announcement && state.announcement.active && state.announcement.text) {
+    items.push({ title: "Broadcast", text: state.announcement.text, style: state.announcement.style || "Info" });
+  }
+  box.innerHTML = items.length ? items.map(n => `
+    <div class="row-item">
+      <div class="avatar-sm amber">${ic("bell")}</div>
+      <div class="row-main">
+        <div class="nm">${esc(n.title)} <span class="pill pill-blue">${esc(n.style)}</span></div>
+        <div class="sub">${esc(n.text)}</div>
+      </div>
+    </div>`).join("") : emptyState("bell", "No notifications", "");
+  const dot = $("#bellDot");
+  if (dot) dot.classList.toggle("hidden", items.length === 0);
+}
+
 function renderAll() {
   applyBrand();
   renderStats();
@@ -600,12 +643,13 @@ function renderAll() {
   renderDurationSelect();
   renderBrandInputs();
   renderSecurity();
+  renderNotifications();
 }
 
 function updatePrice() {
   const plan = state.plans.find(p => String(p.id) === $("#genDuration").value) || state.plans[0];
   const devices = Math.max(1, Math.min(10, parseInt($("#genDevices").value || "1", 10)));
-  const count = Math.max(1, Math.min(50, parseInt($("#genCount").value || "1", 10)));
+  const count = Math.max(1, parseInt($("#genCount").value || "1", 10));
   const total = (plan.per || 0) * devices * count;
   $("#genPrice").textContent = money(total);
   $("#genBreakdown").textContent = `${plan.label} · ${devices} device${devices > 1 ? "s" : ""} × ${count} key${count > 1 ? "s" : ""}`;
@@ -917,7 +961,7 @@ function generateKeys(e) {
   if (!plan) { toast("Select a duration", "err"); return; }
   const game = $("#genGame").value;
   const devices = Math.max(1, Math.min(10, parseInt($("#genDevices").value || "1", 10)));
-  const count = Math.max(1, Math.min(50, parseInt($("#genCount").value || "1", 10)));
+  const count = Math.max(1, parseInt($("#genCount").value || "1", 10));
   const newKeys = [];
   for (let i = 0; i < count; i++) {
     newKeys.push({

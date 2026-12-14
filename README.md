@@ -2,7 +2,9 @@
 
 Premium VipLoader-style licence panel UI, branded for **KAMLESH**.
 
-Live: https://kamlesh-sharma0.github.io/kamlesh-vip-loader/
+Live: **https://kamlesh-vip-loader.onrender.com**
+
+Backup: https://kamlesh-sharma0.github.io/kamlesh-vip-loader/
 
 ## What is this
 

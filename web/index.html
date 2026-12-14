@@ -717,20 +717,48 @@
           </section>
         </div>
 
-        <section class="card">
-          <div class="card-head">
-            <div class="card-title">
-              <span class="icon-tile red"><svg class="i"><use href="#i-alert"/></svg></span>
-              <div>Data Tools</div>
+        <div class="grid-2">
+          <section class="card">
+            <div class="card-head">
+              <div class="card-title">
+                <span class="icon-tile green"><svg class="i"><use href="#i-shield"/></svg></span>
+                <div>Account Security</div>
+              </div>
+              <span class="pill pill-blue" id="securityRole">Owner</span>
             </div>
-          </div>
-          <div class="between">
-            <div class="small muted">Data browser localStorage me save hota hai. Reset karne par seed data wapas aa jayega.</div>
-            <button class="btn btn-danger btn-sm" data-action="reset-demo"><svg class="i"><use href="#i-refresh"/></svg> Reload Data</button>
-          </div>
-        </section>
+            <form id="passwordForm" class="stack">
+              <div class="small muted" id="securityUser">Signed in as @kamlesh</div>
+              <label class="field">
+                <span>Current password</span>
+                <input class="input" type="password" id="pwCurrent" autocomplete="current-password" required>
+              </label>
+              <div class="form-grid">
+                <label class="field"><span>New password</span><input class="input" type="password" id="pwNew" autocomplete="new-password" minlength="6" required></label>
+                <label class="field"><span>Confirm new password</span><input class="input" type="password" id="pwConfirm" autocomplete="new-password" minlength="6" required></label>
+              </div>
+              <button class="btn" type="submit"><svg class="i"><use href="#i-check"/></svg> Update Password</button>
+              <div class="small muted">Password change hone par baaki sab sessions logout ho jayenge.</div>
+            </form>
+          </section>
 
-        <div class="footer-note">Backend phase me ye settings <b>panel_settings</b> table se load hongi.</div>
+          <section class="card">
+            <div class="card-head">
+              <div class="card-title">
+                <span class="icon-tile amber"><svg class="i"><use href="#i-refresh"/></svg></span>
+                <div>Data Tools</div>
+              </div>
+            </div>
+            <div class="stack">
+              <div class="small muted">Saara data live database (Neon Postgres) me save hota hai. Reload se server ka fresh data aa jata hai.</div>
+              <div class="between">
+                <button class="btn btn-ghost" data-action="reset-demo"><svg class="i"><use href="#i-refresh"/></svg> Reload Data</button>
+                <button class="btn btn-danger" id="logoutBtn2"><svg class="i"><use href="#i-logout"/></svg> Logout</button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="footer-note">Settings live <b>kvl_settings</b> table se load hoti hain — har save turant DB me jata hai.</div>
       </section>
 
     </main>

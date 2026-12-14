@@ -474,6 +474,15 @@ function renderBrandInputs() {
   }
 }
 
+function renderSecurity() {
+  const who = $("#securityUser");
+  if (who) who.textContent = "Signed in as @" + (state.username || "user");
+  const role = $("#securityRole");
+  if (role) {
+    role.textContent = state.role === "owner" ? "Owner" : state.role === "admin" ? "Admin" : "Reseller";
+  }
+}
+
 function renderAll() {
   applyBrand();
   renderStats();
@@ -484,6 +493,7 @@ function renderAll() {
   renderRefs();
   renderDurationSelect();
   renderBrandInputs();
+  renderSecurity();
 }
 
 function updatePrice() {
@@ -987,7 +997,7 @@ document.addEventListener("click", (e) => {
   }
   if (e.target.closest("#bellBtn")) { toast("3 new notifications · all keys healthy"); return; }
   if (e.target.closest("#avatarBtn")) { go("settings"); return; }
-  if (e.target.closest("#logoutBtn")) { logout(); return; }
+  if (e.target.closest("#logoutBtn") || e.target.closest("#logoutBtn2")) { logout(); return; }
 
   if (e.target.closest("#addCreditsBtn") || e.target.closest("#addCreditsBtn2")) { creditsModal(); return; }
   if (e.target.closest("#exportCsvBtn")) { exportCsv(); return; }
@@ -1109,6 +1119,28 @@ $("#settingsForm").addEventListener("submit", (e) => {
   state.mod = $("#setMod").value.trim();
   save(); applyBrand(); renderBrandInputs();
   toast("Settings saved successfully");
+});
+
+$("#passwordForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const current = $("#pwCurrent").value;
+  const next = $("#pwNew").value;
+  const confirm = $("#pwConfirm").value;
+  if (next.length < 6) { toast("Naya password kam se kam 6 characters ka ho", "err"); return; }
+  if (next !== confirm) { toast("Confirm password match nahi kar raha", "err"); return; }
+  const btn = e.target.querySelector('button[type="submit"]');
+  if (btn) btn.disabled = true;
+  try {
+    const data = await api("/auth/password", { method: "POST", body: { current, new: next } });
+    authToken = data.token;
+    try { localStorage.setItem(TOKEN_KEY, authToken); } catch (err) { /* private mode */ }
+    e.target.reset();
+    toast("Password update ho gaya — naya password yaad rakho");
+  } catch (err) {
+    toast(err.message, "err");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 });
 
 $("#refForm").addEventListener("submit", (e) => {

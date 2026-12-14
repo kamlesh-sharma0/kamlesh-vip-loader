@@ -6,8 +6,8 @@ Premium VipLoader-style licence panel, branded for **KAMLESH**.
 
 | Host | URL |
 |---|---|
-| Main (Render) | https://kamlesh-vip-loader.onrender.com |
-| Backup (GitHub Pages static UI) | https://kamlesh-sharma0.github.io/kamlesh-vip-loader/ |
+| Panel | https://kamlesh-vip-loader.onrender.com |
+| Health | https://kamlesh-vip-loader.onrender.com/api/health |
 | GitHub repo | https://github.com/kamlesh-sharma0/kamlesh-vip-loader |
 
 ## What works now (real backend)
@@ -19,6 +19,7 @@ Premium VipLoader-style licence panel, branded for **KAMLESH**.
 - **Real users**: owner can add user (password set by owner), ban/unban, make owner
 - **Real referrals**: owner generates one-use codes
 - **Real settings**: branding, appearance, announcement, maintenance/float/safe toggles
+- **Password change** from Settings → Account Security (rotates session token)
 - Role rules: owner sees everything; admin/reseller see only their own keys
 - Loader check endpoint: `GET /api/loader/check?key=YOUR_KEY`
 
@@ -59,6 +60,7 @@ Health check: `/api/health`
 ## Notes
 
 - Old demo v1 (localStorage-only) is preserved in git history.
+- GitHub Pages demo is retired; only the Render service is supported.
 - DB tables use `kvl_` prefix so they can safely coexist in a shared Neon DB.
 
 © 2026 KAMLESH VIP PANEL

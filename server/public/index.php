@@ -418,7 +418,7 @@ function kvl_bot_connect(): void
     kvl_json(['ok' => true, 'webhook' => $webhook]);
 }
 
-function kvl_bot_send(string $token, $chatId, string $text, array $extra = []): void
+function kvl_bot_send(string $token, $chatId, string $text, array $extra = []): array
 {
     $payload = array_merge([
         'chat_id' => $chatId,
@@ -426,12 +426,34 @@ function kvl_bot_send(string $token, $chatId, string $text, array $extra = []): 
         'parse_mode' => 'HTML',
         'disable_web_page_preview' => true,
     ], $extra);
-    @kvl_http_json('https://api.telegram.org/bot' . $token . '/sendMessage', $payload);
+    $res = @kvl_http_json('https://api.telegram.org/bot' . $token . '/sendMessage', $payload);
+    return is_array($res) ? $res : [];
+}
+function kvl_bot_pin(string $token, $chatId, $messageId): void
+{
+    if (!$messageId) return;
+    @kvl_http_json('https://api.telegram.org/bot' . $token . '/pinChatMessage', [
+        'chat_id' => $chatId,
+        'message_id' => $messageId,
+        'disable_notification' => true,
+    ]);
 }
 function kvl_bot_answer_cb(string $token, string $id, string $text=''): void
 {
     if ($id === '') return;
     @kvl_http_json('https://api.telegram.org/bot' . $token . '/answerCallbackQuery', ['callback_query_id'=>$id,'text'=>$text,'cache_time'=>0]);
+}
+function kvl_bot_send_pin(string $token, $chatId, string $text, array $extra = []): void
+{
+    $payload = array_merge([
+        'chat_id' => $chatId,
+        'text' => $text,
+        'parse_mode' => 'HTML',
+        'disable_web_page_preview' => true,
+    ], $extra);
+    $res = @kvl_http_json('https://api.telegram.org/bot' . $token . '/sendMessage', $payload);
+    $msgId = $res['result']['message_id'] ?? null;
+    if ($msgId) kvl_bot_pin($token, $chatId, $msgId);
 }
 function kvl_bot_owner_user(): ?array
 {
@@ -597,20 +619,69 @@ function kvl_bot_users_text(): string
     $lines[] = "━━━━━━━━━━━━━━━━━━━━";
     return implode("\n", $lines);
 }
-function kvl_bot_add_ref(string $text, array $owner): string
+function kvl_bot_add_ref(string $text, array $actor): string
 {
     $parts = preg_split('/\s+/', trim($text));
+    // formats:
+    // /addref CODE ROLE DAYS BALANCE
+    // /addref CODE DAYS BALANCE  (role defaults reseller)
+    // /addref CODE ROLE SALDO DAYS (legacy)
     $code = strtoupper(trim($parts[1] ?? ''));
-    $role = strtolower(trim($parts[2] ?? 'reseller'));
-    $saldo = (int)($parts[3] ?? 0); $days = (int)($parts[4] ?? 30);
-    if ($code==='' || !preg_match('/^[A-Z0-9_-]{4,30}$/',$code)) return "❌ FORMAT GALAT\n\nUSE: <code>VIP10 reseller 0 30</code>";
-    if (!in_array($role,['reseller','admin','owner'],true)) $role='reseller';
+    $p2 = strtolower(trim($parts[2] ?? ''));
+    $p3 = $parts[3] ?? null;
+    $p4 = $parts[4] ?? null;
+    $role = 'reseller'; $days = 30; $saldo = 0;
+
+    if ($code==='' || !preg_match('/^[A-Z0-9_-]{3,30}$/',$code)) {
+        return "❌ FORMAT GALAT\n\nFORMAT: <code>CODE ROLE DAYS BALANCE</code>\nEXAMPLE: <code>VIP10 reseller 60 99999</code>";
+    }
+
+    if (in_array($p2, ['reseller','admin','owner'], true)) {
+        $role = $p2;
+        // detect if p3 is days and p4 is balance (new) or saldo then days (legacy)
+        $n3 = is_numeric($p3) ? (int)$p3 : 0;
+        $n4 = is_numeric($p4) ? (int)$p4 : 30;
+        // Heuristic: if 4th arg is big (>=1000) or 3rd arg <= 366 and 4th >= 0, treat as DAYS BALANCE
+        // But also support legacy CODE ROLE SALDO DAYS
+        if ($p4 !== null && is_numeric($p3) && is_numeric($p4)) {
+            // if third looks like days (<= 999) and fourth looks like balance (>=100 or 0) prefer DAYS BALANCE
+            if ($n3 <= 999 && ($n4 >= 100 || $n4 == 0 || $n3 <= 366)) {
+                $days = max(1, $n3);
+                $saldo = max(0, $n4);
+            } else {
+                // legacy: saldo days
+                $saldo = max(0, $n3);
+                $days = max(1, $n4);
+            }
+        } else {
+            $days = is_numeric($p3) ? max(1,(int)$p3) : 30;
+            $saldo = 0;
+        }
+    } elseif (is_numeric($p2)) {
+        // CODE DAYS BALANCE
+        $days = max(1, (int)$p2);
+        $saldo = is_numeric($p3) ? max(0,(int)$p3) : 0;
+        $role = 'reseller';
+    } else {
+        return "❌ FORMAT GALAT\n\nFORMAT: <code>CODE ROLE DAYS BALANCE</code>\nEXAMPLE: <code>VIP10 reseller 60 99999</code>";
+    }
+
+    // permission rules
+    $actorRole = strtolower((string)($actor['role'] ?? 'reseller'));
+    $actorUser = strtolower((string)($actor['username'] ?? ''));
+    $isMainOwner = ($actorUser === 'kamlesh');
+    if ($actorRole === 'reseller') return "❌ RESELLER REFERRAL NAHI BANA SAKTA";
+    if ($actorRole === 'admin' && $role !== 'reseller') return "❌ ADMIN SIRF RESELLER REFERRAL BANA SAKTA HAI";
+    if ($actorRole === 'owner' && !$isMainOwner) {
+        // owner-role created via referral: allow same as owner for referral creation
+    }
+
     $pdo=kvl_db(); $st=$pdo->prepare('SELECT id FROM kvl_refs WHERE code=? LIMIT 1'); $st->execute([$code]);
     if ($st->fetch()) return "❌ REFERRAL CODE ALREADY EXISTS";
     $id=(int)(microtime(true)*1000)+random_int(1,999);
     $pdo->prepare('INSERT INTO kvl_refs (id, code, role, saldo, days, used, max_uses, created_label, created_by, created_at) VALUES (?,?,?,?,?,0,1,?,?,?)')
-        ->execute([$id,$code,$role,$saldo,max(1,$days),'Just now',(int)$owner['id'], gmdate('c')]);
-    return "✅ <b>REFERRAL ADDED</b>\n━━━━━━━━━━━━━━━━━━━━\nCODE: <code>".kvl_bot_h($code)."</code>\nROLE: ".kvl_bot_h(strtoupper($role))."\nBALANCE: ".kvl_bot_fmt_money($saldo)."\nDAYS: ".max(1,$days)."\n━━━━━━━━━━━━━━━━━━━━";
+        ->execute([$id,$code,$role,$saldo,max(1,$days),'Just now',(int)$actor['id'], gmdate('c')]);
+    return "✅ <b>REFERRAL ADDED</b>\n━━━━━━━━━━━━━━━━━━━━\nCODE: <code>".kvl_bot_h($code)."</code>\nROLE: ".kvl_bot_h(strtoupper($role))."\nDAYS: ".max(1,$days)."\nBALANCE: ".kvl_bot_fmt_money($saldo)."\n━━━━━━━━━━━━━━━━━━━━";
 }
 function kvl_bot_del_ref(string $text): string
 {
@@ -712,7 +783,7 @@ function kvl_bot_handle_owner_command(string $token, string $chatId, string $tex
 
     if (!empty($state['mode'])) {
         $mode = $state['mode'];
-        if ($lower === 'cancel' || $lower === '/cancel') { kvl_bot_state_set($chatId,null); kvl_bot_send($token,$chatId,"✅ CANCELLED", ['reply_markup'=>kvl_bot_keyboard(true)]); return true; }
+        if ($lower === 'cancel' || $lower === '/cancel') { kvl_bot_state_set($chatId,null); kvl_bot_send($token,$chatId,"✅ CANCELLED"); return true; }
 
         if ($mode === 'gen_name') {
             $name = trim($text);
@@ -752,26 +823,62 @@ function kvl_bot_handle_owner_command(string $token, string $chatId, string $tex
             if (!empty($res['ok'])) {
                 // refresh owner balance
                 $fresh = kvl_bot_owner_user() ?: $owner;
-                kvl_bot_send($token,$chatId,kvl_bot_key_success_text($res,$fresh,'BGMI'), ['reply_markup'=>kvl_bot_keyboard(true)]);
+                kvl_bot_send($token,$chatId,kvl_bot_key_success_text($res,$fresh,'BGMI'));
             } else {
-                kvl_bot_send($token,$chatId,"❌ ".kvl_bot_h($res['error'] ?? 'FAILED'), ['reply_markup'=>kvl_bot_keyboard(true)]);
+                kvl_bot_send($token,$chatId,"❌ ".kvl_bot_h($res['error'] ?? 'FAILED'));
             }
             return true;
         }
 
-        if ($mode === 'addref') {
-            $t = trim($text); if (strpos($t,'/')!==0) $t='/addref '.$t;
-            $res = kvl_bot_add_ref($t,$owner); kvl_bot_state_set($chatId,null);
-            kvl_bot_send($token,$chatId,$res,['reply_markup'=>kvl_bot_keyboard(true)]); return true;
+        if ($mode === 'addref_role') {
+            $role = strtolower(trim($text));
+            if (!in_array($role,['owner','admin','reseller'],true)) { kvl_bot_send($token,$chatId,"❌ ROLE GALAT\n\nSIRF: owner / admin / reseller"); return true; }
+            $actorRole = strtolower((string)($owner['role'] ?? ''));
+            if ($actorRole === 'admin' && $role !== 'reseller') { kvl_bot_send($token,$chatId,"❌ ADMIN SIRF RESELLER REFERRAL BANA SAKTA HAI"); return true; }
+            $state['role']=$role; $state['mode']='addref_code'; kvl_bot_state_set($chatId,$state);
+            kvl_bot_send($token,$chatId,"🎁 <b>ADD REFERRAL</b>\n━━━━━━━━━━━━━━━━━━━━\nROLE: <b>".kvl_bot_h(strtoupper($role))."</b>\n\nAB REFERRAL CODE BHEJO\nEXAMPLE: <code>VIP10</code>"); return true;
         }
-        if ($mode === 'delref') { $code=strtoupper(trim($text)); if(strpos($code,'/')!==0)$code='/delref '.$code; $res=kvl_bot_del_ref($code); kvl_bot_state_set($chatId,null); kvl_bot_send($token,$chatId,$res,['reply_markup'=>kvl_bot_keyboard(true)]); return true; }
-        if ($mode === 'adduser') { $t=trim($text); if(strpos($t,'/')!==0)$t='/adduser '.$t; $res=kvl_bot_add_user($t,$owner); kvl_bot_state_set($chatId,null); kvl_bot_send($token,$chatId,$res,['reply_markup'=>kvl_bot_keyboard(true)]); return true; }
-        if ($mode === 'deluser') { $u=trim($text); if(strpos($u,'/')!==0)$u='/deluser '.$u; $res=kvl_bot_del_user($u); kvl_bot_state_set($chatId,null); kvl_bot_send($token,$chatId,$res,['reply_markup'=>kvl_bot_keyboard(true)]); return true; }
+        if ($mode === 'addref_code') {
+            $code = strtoupper(trim($text));
+            if ($code==='' || !preg_match('/^[A-Z0-9_-]{3,30}$/',$code)) { kvl_bot_send($token,$chatId,"❌ CODE GALAT\n\nEXAMPLE: <code>VIP10</code>"); return true; }
+            $stx = kvl_db()->prepare('SELECT id FROM kvl_refs WHERE code=? LIMIT 1'); $stx->execute([$code]);
+            if ($stx->fetch()) { kvl_bot_send($token,$chatId,"❌ REFERRAL CODE ALREADY EXISTS"); return true; }
+            $state['code']=$code; $state['mode']='addref_days'; kvl_bot_state_set($chatId,$state);
+            kvl_bot_send($token,$chatId,"✅ CODE: <code>".kvl_bot_h($code)."</code>\n\nAB DAYS BHEJO\nEXAMPLE: <code>60</code>"); return true;
+        }
+        if ($mode === 'addref_days') {
+            $parts = preg_split('/\s+/', trim($text));
+            if (count($parts) >= 2 && preg_match('/^\d{1,5}$/',$parts[0]) && preg_match('/^-?\d{1,9}$/',$parts[1])) {
+                $state['days'] = max(1,(int)$parts[0]);
+                $state['saldo'] = (int)$parts[1];
+                $cmd = '/addref '.($state['code'] ?? '').' '.($state['role'] ?? 'reseller').' '.$state['saldo'].' '.$state['days'];
+                $res = kvl_bot_add_ref($cmd, $owner);
+                kvl_bot_state_set($chatId,null);
+                kvl_bot_send($token,$chatId,$res);
+                return true;
+            }
+            if (!preg_match('/^\d{1,5}$/', trim($text))) { kvl_bot_send($token,$chatId,"❌ DAYS NUMBER ME BHEJO\nEXAMPLE: <code>60</code> YA <code>60 99999</code>"); return true; }
+            $days = max(1,(int)trim($text));
+            $state['days']=$days; $state['mode']='addref_balance'; kvl_bot_state_set($chatId,$state);
+            kvl_bot_send($token,$chatId,"✅ DAYS: <b>".$days."</b>\n\nAB BALANCE BHEJO\nEXAMPLE: <code>99999</code>"); return true;
+        }
+        if ($mode === 'addref_balance') {
+            if (!preg_match('/^-?\d{1,9}$/', trim($text))) { kvl_bot_send($token,$chatId,"❌ BALANCE NUMBER ME BHEJO\nEXAMPLE: <code>99999</code>"); return true; }
+            $saldo = (int)trim($text);
+            $cmd = '/addref '.($state['code'] ?? '').' '.($state['role'] ?? 'reseller').' '.$saldo.' '.((int)($state['days'] ?? 30));
+            $res = kvl_bot_add_ref($cmd, $owner);
+            kvl_bot_state_set($chatId,null);
+            kvl_bot_send($token,$chatId,$res);
+            return true;
+        }
+        if ($mode === 'delref') { $code=strtoupper(trim($text)); if(strpos($code,'/')!==0)$code='/delref '.$code; $res=kvl_bot_del_ref($code); kvl_bot_state_set($chatId,null); kvl_bot_send($token,$chatId,$res); return true; }
+        if ($mode === 'adduser') { $t=trim($text); if(strpos($t,'/')!==0)$t='/adduser '.$t; $res=kvl_bot_add_user($t,$owner); kvl_bot_state_set($chatId,null); kvl_bot_send($token,$chatId,$res); return true; }
+        if ($mode === 'deluser') { $u=trim($text); if(strpos($u,'/')!==0)$u='/deluser '.$u; $res=kvl_bot_del_user($u); kvl_bot_state_set($chatId,null); kvl_bot_send($token,$chatId,$res); return true; }
         if ($mode === 'broadcast') {
             $msg=trim($text); $chats=kvl_bot_get_json_setting('bot_chats',[]); $sent=0;
             foreach($chats as $cid=>$info){ if((string)$cid===(string)$chatId) continue; kvl_bot_send($token,$cid,"📢 <b>BROADCAST</b>\n━━━━━━━━━━━━━━━━━━━━\n\n".kvl_bot_h($msg)); $sent++; }
             try { $pdo=kvl_db(); $ann=json_encode(['text'=>$msg,'style'=>'Info','active'=>true], JSON_UNESCAPED_UNICODE); $stmt=$pdo->prepare("INSERT INTO kvl_settings (skey,svalue) VALUES ('announcement',?) ON CONFLICT(skey) DO UPDATE SET svalue=excluded.svalue"); try{$stmt->execute([$ann]);}catch(Throwable $e){ $pdo->prepare('DELETE FROM kvl_settings WHERE skey=?')->execute(['announcement']); $pdo->prepare('INSERT INTO kvl_settings (skey,svalue) VALUES (?,?)')->execute(['announcement',$ann]); } } catch(Throwable $e){}
-            kvl_bot_state_set($chatId,null); kvl_bot_send($token,$chatId,"✅ <b>BROADCAST SENT</b>\n━━━━━━━━━━━━━━━━━━━━\nUSERS: ".$sent."\nPANEL ANNOUNCEMENT: UPDATED\n━━━━━━━━━━━━━━━━━━━━", ['reply_markup'=>kvl_bot_keyboard(true)]); return true;
+            kvl_bot_state_set($chatId,null); kvl_bot_send($token,$chatId,"✅ <b>BROADCAST SENT</b>\n━━━━━━━━━━━━━━━━━━━━\nUSERS: ".$sent."\nPANEL ANNOUNCEMENT: UPDATED\n━━━━━━━━━━━━━━━━━━━━"); return true;
         }
         if ($mode === 'customkey') {
             $parts=preg_split('/\s+/', trim($text));
@@ -780,8 +887,8 @@ function kvl_bot_handle_owner_command(string $token, string $chatId, string $tex
             $devices=kvl_bot_parse_devices($rest); if(isset($parts[2]) && is_numeric($parts[2])) $devices=max(1,(int)$parts[2]);
             if($code===''||$hours===null){ kvl_bot_send($token,$chatId,"❌ FORMAT: <code>MYKEY123 1day 1</code>"); return true; }
             $res=kvl_bot_make_key($owner,$hours,$devices,'BGMI',$code); kvl_bot_state_set($chatId,null);
-            if(!empty($res['ok'])) { $fresh=kvl_bot_owner_user()?:$owner; kvl_bot_send($token,$chatId,kvl_bot_key_success_text($res,$fresh,'BGMI'),['reply_markup'=>kvl_bot_keyboard(true)]); }
-            else kvl_bot_send($token,$chatId,"❌ ".kvl_bot_h($res['error'] ?? 'FAILED'),['reply_markup'=>kvl_bot_keyboard(true)]);
+            if(!empty($res['ok'])) { $fresh=kvl_bot_owner_user()?:$owner; kvl_bot_send($token,$chatId,kvl_bot_key_success_text($res,$fresh,'BGMI')); }
+            else kvl_bot_send($token,$chatId,"❌ ".kvl_bot_h($res['error'] ?? 'FAILED'));
             return true;
         }
         if ($mode === 'setuser') {
@@ -790,18 +897,44 @@ function kvl_bot_handle_owner_command(string $token, string $chatId, string $tex
             if(!preg_match('/^[a-z0-9_]{4,25}$/',$new)){ kvl_bot_send($token,$chatId,"❌ NEW USERNAME INVALID"); return true; }
             $pdo=kvl_db(); $st=$pdo->prepare('SELECT id FROM kvl_users WHERE username=? LIMIT 1'); $st->execute([$new]); if($st->fetch()){ kvl_bot_send($token,$chatId,"❌ USERNAME ALREADY EXISTS"); return true; }
             $st=$pdo->prepare('UPDATE kvl_users SET username=? WHERE username=?'); $st->execute([$new,$old]); kvl_bot_state_set($chatId,null);
-            kvl_bot_send($token,$chatId, $st->rowCount() ? "✅ USERNAME UPDATED\n━━━━━━━━━━━━━━━━━━━━\n".$old." → ".$new : "❌ USER NOT FOUND", ['reply_markup'=>kvl_bot_keyboard(true)]);
+            kvl_bot_send($token,$chatId, $st->rowCount() ? "✅ USERNAME UPDATED\n━━━━━━━━━━━━━━━━━━━━\n".$old." → ".$new : "❌ USER NOT FOUND");
             return true;
         }
     }
 
     if ($lower === '/start' || $lower === 'help' || $lower === 'menu') {
-        kvl_bot_send($token, $chatId, kvl_bot_help_text(true, $fromName ?: (string)($owner['fullname'] ?: 'Owner'), $chatId), ['reply_markup'=>kvl_bot_keyboard(true)]);
+        kvl_bot_send_pin($token, $chatId, kvl_bot_help_text(true, $fromName ?: (string)($owner['fullname'] ?: 'Owner'), $chatId), ['reply_markup'=>kvl_bot_keyboard(true)]);
         return true;
     }
 
-    if (kvl_bot_is_key_request($text) || ($lower !== '' && kvl_bot_parse_hours($text) !== null && preg_match('/\b(key|device|din|day|hour|logo|user)\b/i',$text))) {
-        // start guided flow
+    // natural key request: "1 din ka key de 10 logo ke liye" / "1 3" / "24h 2"
+    $hours = kvl_bot_parse_hours($text);
+    $looksLikeKey = (bool)preg_match('/\b(key|generate|nikal|bana|banado|chahiye|logo|logon|device|din|day|hour|week|month)\b/u', $lower);
+    $shortPair = false;
+    $pairDays = 0; $pairDevices = 1;
+    if (preg_match('/^\s*(\d{1,3})\s+(\d{1,3})\s*$/', $text, $pm)) {
+        // interpret as: <days> <devices> (common: "1 3")
+        $pairDays = max(1,(int)$pm[1]); $pairDevices = max(1,(int)$pm[2]); $shortPair = true;
+        $hours = $pairDays * 24;
+    }
+    if ($hours !== null && ($looksLikeKey || $shortPair || preg_match('/\b(\d+)\b/', $text))) {
+        $devices = $shortPair ? $pairDevices : kvl_bot_parse_devices($text);
+        if ($devices < 1) $devices = 1;
+        $name = 'USER';
+        $plan = kvl_bot_find_plan_by_hours($hours);
+        $durCode = $plan ? preg_replace('/[^A-Z0-9]/','', strtoupper((string)$plan['label'])) : ($hours.'H');
+        $code = substr($name,0,12) . $durCode . strtoupper(substr(bin2hex(random_bytes(3)),0,6));
+        $res = kvl_bot_make_key($owner, $hours, $devices, 'BGMI', $code);
+        if (!empty($res['ok'])) {
+            $fresh = kvl_bot_owner_user() ?: $owner;
+            kvl_bot_send($token,$chatId,kvl_bot_key_success_text($res,$fresh,'BGMI'));
+        } else {
+            kvl_bot_send($token,$chatId,"❌ ".kvl_bot_h($res['error'] ?? 'FAILED'));
+        }
+        return true;
+    }
+
+    if (preg_match('/\b(key|generate|nikal|bana|banado|chahiye)\b/u', $lower)) {
         kvl_bot_state_set($chatId,['mode'=>'gen_name']);
         kvl_bot_send($token,$chatId,"🔑 <b>KEY GENERATE</b>\n━━━━━━━━━━━━━━━━━━━━\n👤 PEHLE CUSTOMER / USER NAME BHEJO\n\nEXAMPLE: <code>rahul</code>", ['reply_markup'=>['inline_keyboard'=>[[['text'=>'❌ CANCEL','callback_data'=>'cancel']]]]]);
         return true;
@@ -833,7 +966,17 @@ function kvl_bot_webhook(): void
         $owner = kvl_bot_owner_user();
         kvl_bot_remember_chat((string)$chatId, $fromName);
 
-        if ($data === 'cancel') { kvl_bot_state_set((string)$chatId,null); kvl_bot_send($token,$chatId,"✅ CANCELLED", ['reply_markup'=>kvl_bot_keyboard($isOwnerChat)]); kvl_json(['ok'=>true]); return; }
+        if ($data === 'cancel') { kvl_bot_state_set((string)$chatId,null); kvl_bot_send($token,$chatId,"✅ CANCELLED"); kvl_json(['ok'=>true]); return; }
+
+        // referral role selection
+        if ($isOwnerChat && $owner && preg_match('/^refrole:(owner|admin|reseller)$/', $data, $m)) {
+            $actorRole = strtolower((string)($owner['role'] ?? ''));
+            $role = strtolower($m[1]);
+            if ($actorRole === 'admin' && $role !== 'reseller') { kvl_bot_send($token,$chatId,"❌ ADMIN SIRF RESELLER REFERRAL BANA SAKTA HAI"); kvl_json(['ok'=>true]); return; }
+            kvl_bot_state_set((string)$chatId,['mode'=>'addref_code','role'=>$role]);
+            kvl_bot_send($token,$chatId,"🎁 <b>ADD REFERRAL</b>\n━━━━━━━━━━━━━━━━━━━━\nROLE: <b>".kvl_bot_h(strtoupper($role))."</b>\n\nAB REFERRAL CODE BHEJO\nEXAMPLE: <code>VIP10</code>");
+            kvl_json(['ok'=>true]); return;
+        }
 
         // duration/device selections
         if ($isOwnerChat && $owner && preg_match('/^gdur:(\d+)$/', $data, $m)) {
@@ -848,13 +991,35 @@ function kvl_bot_webhook(): void
             $nameCode=preg_replace('/[^A-Za-z0-9]/','',$name); if($nameCode==='') $nameCode='USER';
             $rand=strtoupper(substr(bin2hex(random_bytes(3)),0,6)); $code=substr($nameCode,0,12).$durCode.$rand;
             $res=kvl_bot_make_key($owner,$hours,$devices,'BGMI',$code); kvl_bot_state_set((string)$chatId,null);
-            if(!empty($res['ok'])) { $fresh=kvl_bot_owner_user()?:$owner; kvl_bot_send($token,$chatId,kvl_bot_key_success_text($res,$fresh,'BGMI'),['reply_markup'=>kvl_bot_keyboard(true)]); }
-            else kvl_bot_send($token,$chatId,"❌ ".kvl_bot_h($res['error'] ?? 'FAILED'),['reply_markup'=>kvl_bot_keyboard(true)]);
+            if(!empty($res['ok'])) { $fresh=kvl_bot_owner_user()?:$owner; kvl_bot_send($token,$chatId,kvl_bot_key_success_text($res,$fresh,'BGMI')); }
+            else kvl_bot_send($token,$chatId,"❌ ".kvl_bot_h($res['error'] ?? 'FAILED'));
             kvl_json(['ok'=>true]); return;
         }
 
         if ($isOwnerChat && $owner) {
-            if ($data==='refadd') { kvl_bot_state_set((string)$chatId,['mode'=>'addref']); kvl_bot_send($token,$chatId,"🎁 <b>ADD REFERRAL</b>\n━━━━━━━━━━━━━━━━━━━━\nFORMAT BHEJO:\n<code>CODE RESELLER 0 30</code>\n\nEXAMPLE:\n<code>VIP10 reseller 0 30</code>"); kvl_json(['ok'=>true]); return; }
+            if (preg_match('/^refrole:(owner|admin|reseller)$/', $data, $rm)) {
+                $role = $rm[1];
+                $actorRole = strtolower((string)($owner['role'] ?? ''));
+                if ($actorRole === 'admin' && $role !== 'reseller') { kvl_bot_send($token,$chatId,"❌ ADMIN SIRF RESELLER REFERRAL BANA SAKTA HAI"); kvl_json(['ok'=>true]); return; }
+                kvl_bot_state_set((string)$chatId,['mode'=>'addref_code','role'=>$role]);
+                kvl_bot_send($token,$chatId,"🎁 <b>ADD REFERRAL</b>\n━━━━━━━━━━━━━━━━━━━━\nROLE: <b>".kvl_bot_h(strtoupper($role))."</b>\n\nREFERRAL CODE BHEJO\nEXAMPLE: <code>VIP10</code>");
+                kvl_json(['ok'=>true]); return;
+            }
+            if ($data==='refadd') {
+                $actorRole = strtolower((string)($owner['role'] ?? ''));
+                if ($actorRole === 'admin') {
+                    kvl_bot_state_set((string)$chatId,['mode'=>'addref_code','role'=>'reseller']);
+                    kvl_bot_send($token,$chatId,"🎁 <b>ADD REFERRAL</b>\n━━━━━━━━━━━━━━━━━━━━\nROLE: <b>RESELLER</b>\n\nAB REFERRAL CODE BHEJO\nEXAMPLE: <code>VIP10</code>");
+                } else {
+                    kvl_bot_state_set((string)$chatId,['mode'=>'addref_role']);
+                    kvl_bot_send($token,$chatId,"🎁 <b>ADD REFERRAL</b>\n━━━━━━━━━━━━━━━━━━━━\nROLE SELECT KARO:", ['reply_markup'=>['inline_keyboard'=>[
+                        [['text'=>'OWNER','callback_data'=>'refrole:owner'],['text'=>'ADMIN','callback_data'=>'refrole:admin']],
+                        [['text'=>'RESELLER','callback_data'=>'refrole:reseller']],
+                        [['text'=>'❌ CANCEL','callback_data'=>'cancel']]
+                    ]]]);
+                }
+                kvl_json(['ok'=>true]); return;
+            }
             if ($data==='refdel') { kvl_bot_state_set((string)$chatId,['mode'=>'delref']); kvl_bot_send($token,$chatId,"🗑 <b>DELETE REFERRAL</b>\n━━━━━━━━━━━━━━━━━━━━\nCODE BHEJO:\n<code>VIP10</code>"); kvl_json(['ok'=>true]); return; }
             if ($data==='useradd') { kvl_bot_state_set((string)$chatId,['mode'=>'adduser']); kvl_bot_send($token,$chatId,"👤 <b>ADD USER</b>\n━━━━━━━━━━━━━━━━━━━━\nFORMAT BHEJO:\n<code>username password reseller 0</code>\n\nEXAMPLE:\n<code>demo123 pass123 reseller 0</code>"); kvl_json(['ok'=>true]); return; }
             if ($data==='userdel') { kvl_bot_state_set((string)$chatId,['mode'=>'deluser']); kvl_bot_send($token,$chatId,"🗑 <b>DELETE USER</b>\n━━━━━━━━━━━━━━━━━━━━\nUSERNAME BHEJO:\n<code>username</code>"); kvl_json(['ok'=>true]); return; }
@@ -867,9 +1032,9 @@ function kvl_bot_webhook(): void
             if ($data==='prices') { kvl_bot_send($token,$chatId,kvl_bot_prices_text()); kvl_json(['ok'=>true]); return; }
             if ($data==='owner') { kvl_bot_send($token,$chatId,"👑 <b>OWNER</b>\n━━━━━━━━━━━━━━━━━━━━\n@KAMLESHMODZZ"); kvl_json(['ok'=>true]); return; }
             if ($data==='id') { kvl_bot_send($token,$chatId,"🆔 <b>CHAT ID</b>\n━━━━━━━━━━━━━━━━━━━━\n<code>".kvl_bot_h($chatId)."</code>"); kvl_json(['ok'=>true]); return; }
-            if ($data==='ref') { kvl_bot_send($token,$chatId,kvl_bot_refs_text(), ['reply_markup'=>['inline_keyboard'=>[[['text'=>'➕ ADD REFERRAL','callback_data'=>'refadd'],['text'=>'🗑 DELETE REFERRAL','callback_data'=>'refdel']],[['text'=>'🔙 BACK','callback_data'=>'help']]]]]); kvl_json(['ok'=>true]); return; }
-            if ($data==='users') { kvl_bot_send($token,$chatId,kvl_bot_users_text(), ['reply_markup'=>['inline_keyboard'=>[[['text'=>'➕ ADD USER','callback_data'=>'useradd'],['text'=>'🗑 DELETE USER','callback_data'=>'userdel']],[['text'=>'🔙 BACK','callback_data'=>'help']]]]]); kvl_json(['ok'=>true]); return; }
-            if ($data==='help') { kvl_bot_send($token,$chatId,kvl_bot_help_text(true,$fromName ?: (string)($owner['fullname']?:'Owner'),$chatId), ['reply_markup'=>kvl_bot_keyboard(true)]); kvl_json(['ok'=>true]); return; }
+            if ($data==='ref') { kvl_bot_send($token,$chatId,kvl_bot_refs_text(), ['reply_markup'=>['inline_keyboard'=>[[['text'=>'➕ ADD REFERRAL','callback_data'=>'refadd'],['text'=>'🗑 DELETE REFERRAL','callback_data'=>'refdel']],[['text'=>'📌 MENU','callback_data'=>'help']]]]]); kvl_json(['ok'=>true]); return; }
+            if ($data==='users') { kvl_bot_send($token,$chatId,kvl_bot_users_text(), ['reply_markup'=>['inline_keyboard'=>[[['text'=>'➕ ADD USER','callback_data'=>'useradd'],['text'=>'🗑 DELETE USER','callback_data'=>'userdel']],[['text'=>'📌 MENU','callback_data'=>'help']]]]]); kvl_json(['ok'=>true]); return; }
+            if ($data==='help') { kvl_bot_send($token,$chatId,kvl_bot_help_text(true,$fromName ?: (string)($owner['fullname']?:'Owner'),$chatId)); kvl_json(['ok'=>true]); return; }
             kvl_bot_handle_owner_command($token,$chatId,'menu',$owner,$fromName); kvl_json(['ok'=>true]); return;
         }
 
@@ -880,7 +1045,7 @@ function kvl_bot_webhook(): void
         elseif ($data==='balance') kvl_bot_send($token,$chatId,"💰 BALANCE: CONTACT OWNER\n@KAMLESHMODZZ");
         elseif ($data==='key' || $data==='customkey' || $data==='mykeys') kvl_bot_send($token,$chatId,"❌ YE FEATURE SIRF OWNER KE LIYE HAI.\nCONTACT: @KAMLESHMODZZ");
         elseif ($data==='setuser' || $data==='ref' || $data==='users' || $data==='broadcast') kvl_bot_send($token,$chatId,"❌ OWNER ACCESS ONLY.");
-        else kvl_bot_send($token,$chatId,kvl_bot_help_text(false,$fromName,$chatId),['reply_markup'=>kvl_bot_keyboard(false)]);
+        else kvl_bot_send($token,$chatId,"✅ MENU UPAR PIN HAI 👆\n\n/start likho agar menu chahiye.");
         kvl_json(['ok'=>true]); return;
     }
 
@@ -911,13 +1076,15 @@ function kvl_bot_webhook(): void
     $owner = kvl_bot_owner_user();
     if ($isOwnerChat && $owner) {
         $handled = kvl_bot_handle_owner_command($token,$chatId,$text,$owner,$fromName);
-        if (!$handled) kvl_bot_send($token,$chatId,"❓ SAMJH NAHI AAYA\n\n👇 BUTTON USE KARO", ['reply_markup'=>kvl_bot_keyboard(true)]);
+        if (!$handled) kvl_bot_send($token,$chatId,"❓ SAMJH NAHI AAYA\n\n👇 BUTTON USE KARO");
         kvl_json(['ok'=>true]); return;
     }
 
     // normal user
     if ($lower==='/start' || $lower==='menu' || $lower==='help') {
-        kvl_bot_send($token,$chatId,kvl_bot_help_text(false,$fromName,$chatId), ['reply_markup'=>kvl_bot_keyboard(false)]);
+        $sent = kvl_bot_send($token,$chatId,kvl_bot_help_text(false,$fromName,$chatId), ['reply_markup'=>kvl_bot_keyboard(false)]);
+        $mid = $sent['result']['message_id'] ?? null;
+        if ($mid) kvl_bot_pin($token,$chatId,$mid);
         kvl_json(['ok'=>true]); return;
     }
     kvl_bot_send($token,$chatId,"✅ MESSAGE RECEIVED. OWNER WILL REPLY SOON.");

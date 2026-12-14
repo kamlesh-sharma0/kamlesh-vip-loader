@@ -19,6 +19,21 @@ if ($method === 'OPTIONS') {
     exit;
 }
 
+// Serve the web app for non-API routes (Apache serves real static files directly).
+if ($path === '/' || !str_starts_with($path, '/api/')) {
+    $index = __DIR__ . '/index.html';
+    if (is_file($index)) {
+        header('Content-Type: text/html; charset=utf-8');
+        header('Cache-Control: no-store, max-age=0');
+        readfile($index);
+        exit;
+    }
+    http_response_code(404);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo "Not found\n";
+    exit;
+}
+
 try {
     kvl_route($method, $path);
 } catch (Throwable $e) {

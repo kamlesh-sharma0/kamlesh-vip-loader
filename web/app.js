@@ -193,7 +193,8 @@ function applyRole() {
 
   $$("[data-page]").forEach(el => {
     const p = el.dataset.page;
-    if (p === "owner" || p === "pricing" || p === "bots") el.classList.toggle("hidden", !owner);
+    if (p === "owner" || p === "pricing") el.classList.toggle("hidden", !owner);
+    if (p === "bots") el.classList.toggle("hidden", !isMainOwner());
     if (p === "users") el.classList.toggle("hidden", !canUsers);
     if (p === "referral") el.classList.toggle("hidden", !canRef);
   });
@@ -214,7 +215,8 @@ function applyRole() {
   if (addUserBtn) addUserBtn.classList.toggle("hidden", !owner);
 
   const cur = window.__currentPage;
-  if ((cur === "owner" || cur === "pricing" || cur === "bots") && !owner) go("dashboard");
+  if ((cur === "owner" || cur === "pricing") && !owner) go("dashboard");
+  if (cur === "bots" && !isMainOwner()) go("dashboard");
   if (cur === "users" && !canUsers) go("dashboard");
   if (cur === "referral" && !canRef) go("dashboard");
 

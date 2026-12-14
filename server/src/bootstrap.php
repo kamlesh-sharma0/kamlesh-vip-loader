@@ -467,7 +467,7 @@ function kvl_state(array $user): array
         'keys'         => $keys,
         'users'        => $users,
         'refs'         => $refs,
-        'bots'         => is_array($bots) ? array_values($bots) : [],
+        'bots'         => $isOwner && is_array($bots) ? array_values($bots) : [],
     ];
 }
 

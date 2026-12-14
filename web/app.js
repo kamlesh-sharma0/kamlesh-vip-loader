@@ -436,7 +436,6 @@ function renderUsers() {
         <div class="sub">${u.keys} keys · balance ${u.saldo === "Unlimited" ? "Unlimited" : money(u.saldo)} · <span style="color:${u.status === "Banned" ? "var(--red)" : "var(--green)"};font-weight:700">${u.status}</span></div>
       </div>
       <div class="row-side">
-        ${isOwner && u.role !== "Owner" ? `<button class="btn btn-soft btn-sm" data-act="add-credits" data-id="${u.id}">${ic("plus")} Credits</button>` : ""}
         ${isOwner && u.role !== "Owner" ? `<button class="btn btn-soft btn-sm" data-act="make-owner" data-id="${u.id}">${ic("crown")} Make Owner</button>` : ""}
         ${isOwner ? `<button class="icon-btn ${u.status === "Banned" ? "" : "danger"}" data-act="ban-user" data-id="${u.id}" title="${u.status === "Banned" ? "Unban" : "Ban"}">
           ${ic(u.status === "Banned" ? "check" : "ban")}
@@ -1119,7 +1118,7 @@ document.addEventListener("click", (e) => {
     const act = keyBtn.dataset.act;
     const id = Number(keyBtn.dataset.id);
     if (["copy-key", "extend-key", "delete-key"].includes(act)) handleKeyAction(act, id);
-    else if (["ban-user", "make-owner", "add-credits"].includes(act)) handleUserAction(act, id);
+    else if (["ban-user", "make-owner"].includes(act)) handleUserAction(act, id);
     else if (["toggle-bot", "delete-bot"].includes(act)) handleBotAction(act, id);
     else if (act === "copy-ref") {
       const r = state.refs.find(x => x.id === id);

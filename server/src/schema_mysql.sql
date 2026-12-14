@@ -1,0 +1,87 @@
+-- CREATE BY @KAMLESHMODZZ CHANNEL LINK @SRCWALA1
+-- KAMLESH VIP PANEL — MySQL schema (cPanel / paid hosting)
+CREATE TABLE IF NOT EXISTS kvl_meta (
+  k VARCHAR(190) PRIMARY KEY,
+  v TEXT
+);
+
+CREATE TABLE IF NOT EXISTS kvl_users (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  username VARCHAR(190) NOT NULL UNIQUE,
+  fullname VARCHAR(190) NOT NULL DEFAULT '',
+  email VARCHAR(190) NULL,
+  password_hash TEXT NOT NULL,
+  role VARCHAR(32) NOT NULL DEFAULT 'reseller',
+  status INTEGER NOT NULL DEFAULT 1,
+  saldo BIGINT NOT NULL DEFAULT 0,
+  created_at VARCHAR(32) NOT NULL,
+  updated_at VARCHAR(32) NULL
+);
+
+CREATE TABLE IF NOT EXISTS kvl_tokens (
+  token_hash VARCHAR(190) PRIMARY KEY,
+  user_id BIGINT NOT NULL,
+  created_at VARCHAR(32) NOT NULL,
+  expires_at VARCHAR(32) NOT NULL
+);
+CREATE INDEX kvl_tokens_user ON kvl_tokens(user_id);
+
+CREATE TABLE IF NOT EXISTS kvl_attempts (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  username VARCHAR(64) NOT NULL,
+  ip VARCHAR(64) NOT NULL,
+  attempted_at VARCHAR(32) NOT NULL
+);
+CREATE INDEX kvl_attempts_lookup ON kvl_attempts(username, ip, attempted_at);
+
+CREATE TABLE IF NOT EXISTS kvl_settings (
+  skey VARCHAR(190) PRIMARY KEY,
+  svalue LONGTEXT NULL
+);
+
+CREATE TABLE IF NOT EXISTS kvl_plans (
+  id BIGINT PRIMARY KEY,
+  hours INTEGER NOT NULL DEFAULT 0,
+  label VARCHAR(190) NOT NULL DEFAULT '',
+  tag VARCHAR(64) NOT NULL DEFAULT '',
+  per BIGINT NOT NULL DEFAULT 0,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS kvl_keys (
+  id BIGINT PRIMARY KEY,
+  code VARCHAR(190) NOT NULL UNIQUE,
+  game VARCHAR(64) NOT NULL DEFAULT 'BGMI',
+  plan_label VARCHAR(190) NOT NULL DEFAULT '',
+  devices INTEGER NOT NULL DEFAULT 0,
+  max_devices INTEGER NOT NULL DEFAULT 1,
+  status VARCHAR(32) NOT NULL DEFAULT 'unused',
+  created_label VARCHAR(190) NOT NULL DEFAULT '',
+  owner_id BIGINT NOT NULL,
+  expires_at VARCHAR(32) NULL,
+  created_at VARCHAR(32) NOT NULL,
+  updated_at VARCHAR(32) NULL
+);
+CREATE INDEX kvl_keys_owner ON kvl_keys(owner_id);
+CREATE INDEX kvl_keys_code ON kvl_keys(code);
+
+CREATE TABLE IF NOT EXISTS kvl_refs (
+  id BIGINT PRIMARY KEY,
+  code VARCHAR(190) NOT NULL UNIQUE,
+  role VARCHAR(32) NOT NULL DEFAULT 'reseller',
+  saldo BIGINT NOT NULL DEFAULT 0,
+  days INTEGER NOT NULL DEFAULT 30,
+  used INTEGER NOT NULL DEFAULT 0,
+  max_uses INTEGER NOT NULL DEFAULT 1,
+  created_label VARCHAR(190) NOT NULL DEFAULT '',
+  created_by BIGINT,
+  created_at VARCHAR(32) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS kvl_history (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT,
+  action VARCHAR(64) NOT NULL,
+  info LONGTEXT NULL,
+  created_at VARCHAR(32) NOT NULL
+);

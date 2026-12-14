@@ -1,259 +1,193 @@
 <!-- CREATE BY @KAMLESHMODZZ CHANNEL LINK @SRCWALA1 -->
 # KAMLESH VIP PANEL — SETUP GUIDE (HINDI)
 
-Ye guide isliye hai taaki koi bhi is ZIP/file ko use karke apna panel bana sake.
+Ye guide isliye hai taaki koi bhi is ZIP ko use karke apna panel bana sake.
 
-## 1) Is project me kya-kya hai
+## 0) IMPORTANT (cPanel/paid hosting ke liye)
+Is version me **MySQL support add kar diya gaya hai** (cPanel ke liye).
 
-- `web/` = Panel ka frontend (HTML/CSS/JS)
-- `server/public/index.php` = Main backend API + bot webhook
-- `server/src/bootstrap.php` = Database connect, default settings, owner seed
-- `server/src/schema_sqlite.sql` = SQLite database schema
-- `server/src/schema_pgsql.sql` = PostgreSQL/Neon schema
-- `docker/` + `Dockerfile` + `render.yaml` = Render deploy files
-- `server/dev-server.php` = Local run file
+Aap 2 tareeke se chala sakte ho:
+- **cPanel / paid hosting:** MySQL (recommended)
+- **Render / VPS:** PostgreSQL (Neon) ya SQLite
 
-**Important:** Ye project abhi **SQLite** aur **PostgreSQL (Neon)** support karta hai. **MySQL support nahi hai**.
+> Agar hosting sirf MySQL deti hai, ab ye chalega.
 
 ---
 
-## 2) Sabse pehle kya change kare (apna panel banane ke liye)
+## 1) ZIP me kya hai
 
-Niche exact file, line number, abhi kya likha hai, aur kya likhna hai diya hai.
+- `server/public/` = **cPanel-ready web folder** (index.php + panel files)
+- `server/src/` = backend core, schema, config loader
+- `server/config.sample.php` = cPanel config sample
+- `server/src/schema_mysql.sql` = MySQL schema (cPanel)
+- `server/src/schema_pgsql.sql` = PostgreSQL schema
+- `server/src/schema_sqlite.sql` = SQLite schema
+- `Dockerfile`, `render.yaml` = Render deploy
 
-### A. Owner login / default panel name (sabse important)
-**File:** `server/src/bootstrap.php`
+---
 
-- **Line 109**
-  - Abhi: `$username = strtolower(trim((string) (getenv('OWNER_USERNAME') ?: 'kamlesh')));`
-  - Badlo: `kamlesh` ki jagah apna owner username likho.
-  - Example: `$username = strtolower(trim((string) (getenv('OWNER_USERNAME') ?: 'apnauser')));`
+## 2) cPanel (Paid hosting) par setup — STEP BY STEP
 
-- **Line 110**
-  - Abhi: `$password = (string) (getenv('OWNER_PASSWORD') ?: 'kamlesh@123');`
-  - Badlo: `kamlesh@123` ki jagah strong password.
-  - Example: `$password = (string) (getenv('OWNER_PASSWORD') ?: 'ApnaStrongPass@123');`
+### Step 1: Domain/Subdomain ready karo
+cPanel me domain ya subdomain banao (jaise `panel.yourdomain.com`).
 
-- **Line 111**
-  - Abhi: `$fullname = trim((string) (getenv('OWNER_NAME') ?: 'Kamlesh')) ?: 'Kamlesh';`
-  - Badlo: `Kamlesh` ki jagah apna naam.
+### Step 2: ZIP upload karo
+1. cPanel > **File Manager**
+2. Domain ke folder me jao (jaise `public_html/panel` ya subdomain folder)
+3. ZIP upload karo
+4. Extract karo
 
-- **Line 120-124 (default branding)**
-  - Line 120: `'brand'        => 'KAMLESH',`  → apna brand
-  - Line 121: `'tagline'      => 'VIP PANEL',` → apna tagline
-  - Line 122: `'contact'      => '@KAMLESHMODZZ',` → apna Telegram username
-  - Line 123: `'mod'          => 'KAMLESH LOADER',` → apna mod name
-  - Line 124: `'floatText'    => 'KAMLESH VIP • SAFE • FAST',` → apna text
+### Step 3: Document Root sahi set karo (MOST IMPORTANT)
+cPanel > **Domains** / **Subdomains** me document root is folder par set karo:
 
-> Note: Ye defaults pehli baar database banne par use hote hain. Agar DB pehle se bana hai to panel Settings se bhi change kar sakte ho.
+`.../server/public`
 
-### B. Login page forgot-password Telegram link
-**File:** `web/index.html`
+Example:
+- agar project yahan extract hua: `/home/username/panel-project/`
+- to document root hona chahiye: `/home/username/panel-project/server/public`
 
-- **Line 100**
-  - Abhi: `https://t.me/KAMLESHMODZZ?text=...` aur `Forgot password? @KAMLESHMODZZ`
-  - Badlo: `KAMLESHMODZZ` ki jagah apna Telegram username (2 jagah same line me).
+> Galat root (`server/` ya project root) set karoge to 404/blank aa sakta hai.
 
-### C. Settings page default branding
-**File:** `web/index.html`
+### Step 4: MySQL Database banao
+cPanel > **MySQL® Database Wizard**:
+1. Database banao (example: `cpuser_panel`)
+2. User banao (example: `cpuser_panelu`)
+3. Strong password set karo
+4. User ko database par **ALL PRIVILEGES** do
 
-- **Line 717**: `value="KAMLESH"` → apna brand
-- **Line 721**: `value="VIP PANEL"` → apna tagline
-- **Line 725**: `value="@KAMLESHMODZZ"` → apna Telegram
-- **Line 729**: `value="KAMLESH LOADER"` → apna mod name
+Ye details note karo:
+- DB Host: usually `localhost`
+- DB Name
+- DB User
+- DB Password
 
-### D. Frontend default state (JS)
-**File:** `web/app.js`
+### Step 5: config.php banao
+1. `server/config.sample.php` ko copy karo
+2. Naam rakho: `server/config.php`
+3. Isko edit karo:
 
-- **Line 82**: `userName: "Kamlesh",` → apna naam
-- **Line 83**: `brand: "KAMLESH",` → apna brand
-- **Line 84**: `tagline: "VIP PANEL",` → apna tagline
-- **Line 85**: `contact: "@KAMLESHMODZZ",` → apna Telegram
-- **Line 86**: `mod: "KAMLESH LOADER",` → apna mod name
-- **Line 87**: `floatText: "KAMLESH VIP • SAFE • FAST",` → apna text
+**File:** `server/config.php`
+```php
+return [
+    'DB_HOST' => 'localhost',
+    'DB_PORT' => '3306',
+    'DB_NAME' => 'cpuser_panel',
+    'DB_USER' => 'cpuser_panelu',
+    'DB_PASS' => 'YOUR_DB_PASSWORD',
 
-### E. Page title / browser tab name
-**File:** `web/index.html`
+    // first install owner login
+    'OWNER_USERNAME' => 'admin',
+    'OWNER_PASSWORD' => 'StrongPass@123',
+    'OWNER_NAME' => 'ADMIN',
 
-- Title line me `KAMLESH` likha ho to apna brand kar do. (Search karo: `KAMLESH VIP`)
+    // bot webhook ke liye public domain
+    'APP_BASE_URL' => 'https://panel.yourdomain.com',
+];
+```
 
-### F. Bot owner/contact text (agar bot me apna naam/telegram chahiye)
-**File:** `server/public/index.php`
+### Step 6: PHP version/extensions
+cPanel > **Select PHP Version**:
+- PHP 8.1+ (8.2 recommended)
+- Extensions ON: `pdo_mysql`, `mbstring`, `curl`, `json`, `openssl`
 
-Is file me `@KAMLESHMODZZ` search karo aur apna Telegram username daal do. Example jagah:
-- `kvl_bot_prices_text()` me owner line
-- `kvl_bot_help_text()` me owner line
-- `kvl_bot_account_text()` me owner line
-- bot callback/text replies me `@KAMLESHMODZZ`
+### Step 7: Permission
+`server/writable` folder writable hona chahiye (755/775).
 
-Search command (local PC/termux):
+### Step 8: Open/Test
+- `https://panel.yourdomain.com/api/health`
+- `https://panel.yourdomain.com/` (login page)
+
+Login: wahi jo `server/config.php` me OWNER_USERNAME / OWNER_PASSWORD diya.
+
+---
+
+## 3) Apna branding/owner kaise badle (exact)
+
+> Best way: `server/config.php` me OWNER/URL set karo. Branding panel Settings se bhi ho jayegi.
+
+### File: `server/src/bootstrap.php` (default values / fallback)
+- Line 169: `kvl_env('OWNER_USERNAME', 'kamlesh')` → default username fallback
+- Line 170: `kvl_env('OWNER_PASSWORD', 'kamlesh@123')` → default password fallback
+- Line 171: `kvl_env('OWNER_NAME', 'Kamlesh')` → default owner name fallback
+- Line 180: `'brand' => 'KAMLESH'` → default brand
+- Line 181: `'tagline' => 'VIP PANEL'` → default tagline
+- Line 182: `'contact' => '@KAMLESHMODZZ'` → default telegram
+- Line 183: `'mod' => 'KAMLESH LOADER'` → default mod
+- Line 184: `'floatText' => 'KAMLESH VIP • SAFE • FAST'` → default float text
+
+### File: `web/index.html` (login page + settings UI defaults)
+- Line 100: `https://t.me/KAMLESHMODZZ...` aur `Forgot password? @KAMLESHMODZZ`
+  - Dono jagah `KAMLESHMODZZ` apne Telegram username se badlo.
+- Line 717: `value="KAMLESH"` → brand
+- Line 721: `value="VIP PANEL"` → tagline
+- Line 725: `value="@KAMLESHMODZZ"` → telegram
+- Line 729: `value="KAMLESH LOADER"` → mod name
+
+### File: `web/app.js` (frontend default state)
+- Line 81: `userName: "Kamlesh"`
+- Line 82: `brand: "KAMLESH"`
+- Line 83: `tagline: "VIP PANEL"`
+- Line 84: `contact: "@KAMLESHMODZZ"`
+- Line 85: `mod: "KAMLESH LOADER"`
+- Line 86: `floatText: "KAMLESH VIP • SAFE • FAST"`
+
+### File: `server/public/index.php` (bot messages me Telegram username)
+- `@KAMLESHMODZZ` search karke apna username lagao (prices/help/account/owner replies me).
+
+Search command:
 ```bash
-grep -n "@KAMLESHMODZZ" server/public/index.php web/index.html web/app.js server/src/bootstrap.php
+grep -n "@KAMLESHMODZZ\|KAMLESH" server/src/bootstrap.php web/index.html web/app.js server/public/index.php
 ```
 
 ---
 
-## 3) Local PC/Termux par kaise chalaye (testing)
+## 4) Bot setup (Telegram)
 
-```bash
-cd kamlesh-vip-loader
-OWNER_USERNAME=apnauser OWNER_PASSWORD='ApnaStrongPass@123' OWNER_NAME='Apna Naam' \
-SQLITE_PATH="$PWD/server/writable/app.sqlite" \
-php -S 127.0.0.1:8099 server/dev-server.php
-```
+1. @BotFather se bot token lo
+2. Panel login > Bot Board
+3. Bot name, username, token, owner chat ID bharo
+4. Save/Connect dabao
+5. Telegram me `/start` bhejo
 
-Browser me open karo: `http://127.0.0.1:8099`
-
-Default login wahi hoga jo tumne env me diya.
+**Important:** `APP_BASE_URL` sahi public HTTPS domain hona chahiye (config.php me).
 
 ---
 
-## 4) Render + Neon par deploy (recommended, easy)
+## 5) Database import (manual, optional)
+Normal case me zarurat nahi (app auto table bana deta hai).
 
-### Step 1: Neon database
-1. https://neon.tech par account banao.
-2. New project/database banao.
-3. Connection string copy karo (Postgres URL). Ye `DATABASE_URL` hoga.
-   - Example: `postgresql://user:pass@host/dbname?sslmode=require`
-
-### Step 2: GitHub
-1. Apna GitHub repo banao.
-2. Is project ko upload/push karo.
-
-### Step 3: Render
-1. https://render.com par login.
-2. New + > Web Service.
-3. GitHub repo connect karo.
-4. Environment = Docker (repo me Dockerfile hai).
-5. Env vars add karo:
-
-| Key | Value |
-|---|---|
-| `DATABASE_URL` | Neon ka Postgres URL |
-| `OWNER_USERNAME` | apna owner username |
-| `OWNER_PASSWORD` | apna strong password |
-| `OWNER_NAME` | apna naam |
-| `APP_BASE_URL` | `https://your-service.onrender.com` (bot webhook ke liye) |
-
-6. Deploy karo.
-7. URL open karo: `https://your-service.onrender.com`
-8. Health check: `https://your-service.onrender.com/api/health`
+Agar manually karna ho:
+- cPanel > phpMyAdmin > apna DB select karo > Import
+- `server/src/schema_mysql.sql` import karo
 
 ---
 
-## 5) Paid hosting / cPanel par kaise lagaye
+## 6) Common issues
 
-Ye tab kaam karega jab hosting me **PHP 8+** ho aur **PostgreSQL** use kar sako (ya Neon external Postgres). 
-Agar hosting sirf MySQL deti hai, to ye code direct MySQL par nahi chalega.
+### 500 / blank page
+- PHP 8+ nahi hai
+- `pdo_mysql` extension off hai
+- `server/config.php` galat hai
+- document root `server/public` nahi hai
 
-### Step 1: ZIP upload
-1. cPanel login karo.
-2. **File Manager** open karo.
-3. `public_html` ya apne domain folder me ZIP upload karo.
-4. ZIP Extract karo.
-
-### Step 2: Document root set karo
-Best option:
-- cPanel > Domains/Subdomains me domain ka **Document Root** is folder par set karo:
-  `.../kamlesh-vip-loader/server/public`
-
-Isse `server/public/index.php` direct run hoga aur API bhi kaam karegi.
-
-### Step 3: PHP version
-- cPanel > Select PHP Version me **PHP 8.1 ya 8.2/8.3** select karo.
-- Extensions enable: `pdo_pgsql`, `pgsql`, `mbstring`, `json`, `curl`.
-
-### Step 4: Database
-Option A (best): Neon Postgres use karo
-- Neon se `DATABASE_URL` lo.
-- cPanel env me set karo.
-
-Option B: Hosting ka PostgreSQL (agar available ho)
-- cPanel > PostgreSQL Databases
-- DB + user banao
-- URL banao:
-  `postgresql://DBUSER:DBPASS@localhost:5432/DBNAME`
-
-### Step 5: Env vars set karo
-cPanel me jagah-jagah naam alag hota hai:
-- PHP Selector > Variables
-- ya Apache `.htaccess` (agar allowed ho)
-
-`.htaccess` example (`server/public/.htaccess` me add kar sakte ho):
-```apache
-SetEnv DATABASE_URL "postgresql://user:pass@host:5432/dbname?sslmode=require"
-SetEnv OWNER_USERNAME "apnauser"
-SetEnv OWNER_PASSWORD "ApnaStrongPass@123"
-SetEnv OWNER_NAME "Apna Naam"
-SetEnv APP_BASE_URL "https://yourdomain.com"
-```
-
-**Dhyan:** `.htaccess` me password daloge to file secure rakhna.
-
-### Step 6: Writable folder permission
-`server/writable` folder ko write permission do (755/775).
-
-### Step 7: Test
-- `https://yourdomain.com/api/health` open karo.
-- Login page open karo.
-- Owner username/password se login karo.
-
----
-
-## 6) Bot kaise connect kare
-
-1. Telegram me @BotFather se bot banao aur token lo.
-2. Apna Telegram chat ID nikalo.
-3. Panel login karo > **Bot Board**.
-4. Bot name, username, token, owner chat ID daalo.
-5. **Save/Connect** dabao.
-6. Bot me `/start` bhejo.
-
-Bot webhook URL is format me set hota hai:
-`https://YOUR-DOMAIN/api/bot/webhook?bot_id=BOT_ID`
-
-Isliye `APP_BASE_URL` sahi hona chahiye.
-
----
-
-## 7) Database/SQL files ka use
-
-- `server/src/schema_sqlite.sql` = local SQLite ke liye.
-- `server/src/schema_pgsql.sql` = Postgres/Neon ke liye.
-
-Normal case me manually SQL chalane ki zarurat nahi, app khud table bana deta hai (`bootstrap.php` migrate/seed).
-Agar manually karna ho to Neon SQL editor me `schema_pgsql.sql` run kar sakte ho.
-
----
-
-## 8) Common problems
+### Database connection failed
+- DB_HOST/DB_NAME/DB_USER/DB_PASS galat
+- DB user ko privileges nahi mile
+- Host `localhost` ki jagah hosting ka DB host ho sakta hai (hosting details dekho)
 
 ### Login nahi ho raha
-- `OWNER_USERNAME` / `OWNER_PASSWORD` env sahi hai?
-- Agar DB pehle se bana tha, purana owner password wahi rahega. Naya password env se tabhi set hota hai jab pehli baar owner create hota hai.
-- Reset ke liye DB me user delete/reset karna padega (carefully).
+- Pehli install ke baad owner DB me save ho jata hai. config me password badalne se purana DB user auto-change nahi hoga.
+- Naya install ke liye naya DB use karo, ya phpMyAdmin se `kvl_users` owner row reset karo.
 
-### Bot reply nahi de raha
-- Bot Board me token/chat ID sahi?
-- Save/Connect dobara karo.
-- `APP_BASE_URL` public HTTPS hona chahiye.
-- `https://YOUR-DOMAIN/api/health` check karo.
-
-### cPanel me blank/error
-- PHP version 8+?
-- `pdo_pgsql` extension enabled?
-- Document root `server/public` hai?
-- `server/writable` writable hai?
-
-### MySQL hosting hai
-- Is code me MySQL support nahi hai. Neon Postgres free use karo aur `DATABASE_URL` me Neon URL do.
+### Bot kaam nahi kar raha
+- Save/Connect dobara karo
+- `APP_BASE_URL` sahi https URL ho
+- token/chat ID sahi ho
 
 ---
 
-## 9) Safe rehne ke tips
-
-- Default password mat chhodo.
-- `DATABASE_URL` kisi ko mat do.
-- Bot token kisi ko mat do.
-- Render env vars me secrets rakho, code me hardcode mat karo.
-
+## 7) Resell/Client ko dene se pehle
+- `server/config.php` me client ka DB/owner details daalo
+- default branding badlo
+- bot token/chat ID client ka lagao
+- `server/writable` writable rakho

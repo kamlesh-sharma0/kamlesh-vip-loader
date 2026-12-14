@@ -21,15 +21,83 @@ function kvl_driver(): string
     return $GLOBALS['kvl_driver'] ?? 'sqlite';
 }
 
+function kvl_env(string $key, string $default = ''): string
+{
+    $v = getenv($key);
+    if ($v !== false && $v !== '') return (string)$v;
+    if (isset($_SERVER[$key]) && (string)$_SERVER[$key] !== '') return (string)$_SERVER[$key];
+    return $default;
+}
+
+function kvl_load_local_config(): void
+{
+    static $loaded = false;
+    if ($loaded) return;
+    $loaded = true;
+    $file = dirname(__DIR__) . '/config.php';
+    if (is_file($file)) {
+        $cfg = require $file;
+        if (is_array($cfg)) {
+            foreach ($cfg as $k => $v) {
+                if (is_string($k) && (is_string($v) || is_numeric($v) || is_bool($v))) {
+                    if (getenv($k) === false || getenv($k) === '') {
+                        putenv($k . '=' . (is_bool($v) ? ($v ? '1' : '0') : (string)$v));
+                        $_ENV[$k] = is_bool($v) ? ($v ? '1' : '0') : (string)$v;
+                    }
+                }
+            }
+        }
+    }
+}
+
 function kvl_db(): PDO
 {
     static $pdo = null;
     if ($pdo instanceof PDO) {
         return $pdo;
     }
+    kvl_load_local_config();
 
-    $url = (string) (getenv('DATABASE_URL') ?: '');
-    if ($url !== '') {
+    $mysqlHost = (string) kvl_env('DB_HOST', '');
+    $mysqlDb = (string) kvl_env('DB_NAME', '');
+    $url = (string) kvl_env('DATABASE_URL', '');
+    $driver = strtolower((string) kvl_env('DB_DRIVER', ''));
+
+    if ($mysqlHost !== '' && $mysqlDb !== '') {
+        $driver = 'mysql';
+    } elseif ($driver === '') {
+        if (str_starts_with($url, 'mysql://')) $driver = 'mysql';
+        elseif ($url !== '') $driver = 'pgsql';
+        else $driver = 'sqlite';
+    }
+
+    if ($driver === 'mysql') {
+        if ($mysqlHost !== '' && $mysqlDb !== '') {
+            $host = $mysqlHost;
+            $port = (string) kvl_env('DB_PORT', '3306');
+            $db = $mysqlDb;
+            $user = (string) kvl_env('DB_USER', '');
+            $pass = (string) kvl_env('DB_PASS', '');
+        } else {
+            $parts = parse_url($url);
+            if ($parts === false || empty($parts['host'])) {
+                throw new RuntimeException('Invalid DATABASE_URL');
+            }
+            $host = (string)$parts['host'];
+            $port = (string)($parts['port'] ?? 3306);
+            $db = ltrim((string)($parts['path'] ?? '/'), '/');
+            $user = urldecode((string)($parts['user'] ?? ''));
+            $pass = urldecode((string)($parts['pass'] ?? ''));
+        }
+        $dsn = 'mysql:host=' . $host . ';port=' . $port . ';dbname=' . $db . ';charset=utf8mb4';
+        $pdo = new PDO($dsn, $user, $pass, [
+            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_STRINGIFY_FETCHES  => false,
+            PDO::ATTR_TIMEOUT            => 15,
+        ]);
+        $GLOBALS['kvl_driver'] = 'mysql';
+    } elseif ($driver === 'pgsql' || $url !== '') {
         $parts = parse_url($url);
         if ($parts === false || empty($parts['host'])) {
             throw new RuntimeException('Invalid DATABASE_URL');
@@ -40,7 +108,7 @@ function kvl_db(): PDO
             . ';port=' . ($parts['port'] ?? 5432)
             . ';dbname=' . ltrim($parts['path'] ?? '/postgres', '/')
             . ';sslmode=' . $sslmode;
-        $pdo = new PDO($dsn, urldecode($parts['user'] ?? ''), urldecode($parts['pass'] ?? ''), [
+        $pdo = new PDO($dsn, urldecode((string)($parts['user'] ?? '')), urldecode((string)($parts['pass'] ?? '')), [
             PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_STRINGIFY_FETCHES  => false,
@@ -48,7 +116,7 @@ function kvl_db(): PDO
         ]);
         $GLOBALS['kvl_driver'] = 'pgsql';
     } else {
-        $file = (string) (getenv('SQLITE_PATH') ?: dirname(__DIR__) . '/writable/app.sqlite');
+        $file = (string) (kvl_env('SQLITE_PATH', dirname(__DIR__) . '/writable/app.sqlite'));
         $dir = dirname($file);
         if (!is_dir($dir)) {
             @mkdir($dir, 0770, true);
@@ -96,19 +164,21 @@ function kvl_migrate(PDO $pdo): void
         foreach (array_filter(array_map('trim', explode(';', $sql))) as $statement) {
             $pdo->exec($statement);
         }
-        $up = $pdo->prepare('INSERT INTO kvl_meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v');
+        $up = kvl_driver()==='mysql'
+            ? $pdo->prepare('INSERT INTO kvl_meta (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)')
+            : $pdo->prepare('INSERT INTO kvl_meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v');
         $up->execute(['schema_version', KVL_SCHEMA_VERSION]);
     }
-    kvl_ensure_column($pdo, 'kvl_users', 'created_by', kvl_driver()==='sqlite' ? 'created_by INTEGER' : 'created_by BIGINT');
+    kvl_ensure_column($pdo, 'kvl_users', 'created_by', kvl_driver()==='mysql' ? 'created_by BIGINT NULL' : (kvl_driver()==='sqlite' ? 'created_by INTEGER' : 'created_by BIGINT'));
 }
 
 function kvl_seed(PDO $pdo): void
 {
     $count = (int) $pdo->query('SELECT COUNT(*) FROM kvl_users')->fetchColumn();
     if ($count === 0) {
-        $username = strtolower(trim((string) (getenv('OWNER_USERNAME') ?: 'kamlesh')));
-        $password = (string) (getenv('OWNER_PASSWORD') ?: 'kamlesh@123');
-        $fullname = trim((string) (getenv('OWNER_NAME') ?: 'Kamlesh')) ?: 'Kamlesh';
+        $username = strtolower(trim((string) (kvl_env('OWNER_USERNAME', 'kamlesh'))));
+        $password = (string) kvl_env('OWNER_PASSWORD', 'kamlesh@123');
+        $fullname = trim((string) kvl_env('OWNER_NAME', 'Kamlesh')) ?: 'Kamlesh';
         $st = $pdo->prepare(
             'INSERT INTO kvl_users (username, fullname, email, password_hash, role, status, saldo, created_at)
              VALUES (?, ?, ?, ?, ?, 1, 0, ?)'
@@ -131,7 +201,9 @@ function kvl_seed(PDO $pdo): void
         'announcement' => KVL_DEFAULT_ANNOUNCEMENT,
         'appearance'   => KVL_DEFAULT_APPEARANCE,
     ];
-    $ins = $pdo->prepare('INSERT INTO kvl_settings (skey, svalue) VALUES (?, ?) ON CONFLICT (skey) DO NOTHING');
+    $ins = kvl_driver()==='mysql'
+        ? $pdo->prepare('INSERT IGNORE INTO kvl_settings (skey, svalue) VALUES (?, ?)')
+        : $pdo->prepare('INSERT INTO kvl_settings (skey, svalue) VALUES (?, ?) ON CONFLICT (skey) DO NOTHING');
     foreach ($defaults as $key => $value) {
         $ins->execute([$key, $value]);
     }
@@ -259,7 +331,9 @@ function kvl_setting(string $key, string $default = ''): string
 function kvl_set_setting(string $key, string $value): void
 {
     $st = kvl_db()->prepare(
-        'INSERT INTO kvl_settings (skey, svalue) VALUES (?, ?) ON CONFLICT (skey) DO UPDATE SET svalue = excluded.svalue'
+        kvl_driver()==='mysql'
+            ? 'INSERT INTO kvl_settings (skey, svalue) VALUES (?, ?) ON DUPLICATE KEY UPDATE svalue = VALUES(svalue)'
+            : 'INSERT INTO kvl_settings (skey, svalue) VALUES (?, ?) ON CONFLICT (skey) DO UPDATE SET svalue = excluded.svalue'
     );
     $st->execute([$key, $value]);
 }

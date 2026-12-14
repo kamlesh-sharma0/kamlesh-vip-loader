@@ -472,8 +472,10 @@ function kvl_bot_settings(): array
 function kvl_bot_set_setting(string $k, string $v): void
 {
     $pdo = kvl_db();
-    $st = $pdo->prepare("INSERT INTO kvl_settings (skey,svalue) VALUES (?,?) ON CONFLICT(skey) DO UPDATE SET svalue=excluded.svalue");
-    // sqlite has different upsert? our schema uses same style in code elsewhere? check
+    $sql = (function_exists('kvl_driver') && kvl_driver()==='mysql')
+        ? "INSERT INTO kvl_settings (skey,svalue) VALUES (?,?) ON DUPLICATE KEY UPDATE svalue=VALUES(svalue)"
+        : "INSERT INTO kvl_settings (skey,svalue) VALUES (?,?) ON CONFLICT(skey) DO UPDATE SET svalue=excluded.svalue";
+    $st = $pdo->prepare($sql);
     try { $st->execute([$k,$v]); }
     catch (Throwable $e) {
         try { $pdo->prepare('DELETE FROM kvl_settings WHERE skey=?')->execute([$k]); } catch(Throwable $e2){}
@@ -878,7 +880,14 @@ function kvl_bot_handle_owner_command(string $token, string $chatId, string $tex
         if ($mode === 'broadcast') {
             $msg=trim($text); $chats=kvl_bot_get_json_setting('bot_chats',[]); $sent=0;
             foreach($chats as $cid=>$info){ if((string)$cid===(string)$chatId) continue; kvl_bot_send($token,$cid,"📢 <b>BROADCAST</b>\n━━━━━━━━━━━━━━━━━━━━\n\n".kvl_bot_h($msg)); $sent++; }
-            try { $pdo=kvl_db(); $ann=json_encode(['text'=>$msg,'style'=>'Info','active'=>true], JSON_UNESCAPED_UNICODE); $stmt=$pdo->prepare("INSERT INTO kvl_settings (skey,svalue) VALUES ('announcement',?) ON CONFLICT(skey) DO UPDATE SET svalue=excluded.svalue"); try{$stmt->execute([$ann]);}catch(Throwable $e){ $pdo->prepare('DELETE FROM kvl_settings WHERE skey=?')->execute(['announcement']); $pdo->prepare('INSERT INTO kvl_settings (skey,svalue) VALUES (?,?)')->execute(['announcement',$ann]); } } catch(Throwable $e){}
+            try { 
+                $pdo=kvl_db(); $ann=json_encode(['text'=>$msg,'style'=>'Info','active'=>true], JSON_UNESCAPED_UNICODE); 
+                $sql = (function_exists('kvl_driver') && kvl_driver()==='mysql')
+                    ? "INSERT INTO kvl_settings (skey,svalue) VALUES ('announcement',?) ON DUPLICATE KEY UPDATE svalue=VALUES(svalue)"
+                    : "INSERT INTO kvl_settings (skey,svalue) VALUES ('announcement',?) ON CONFLICT(skey) DO UPDATE SET svalue=excluded.svalue";
+                $stmt=$pdo->prepare($sql); 
+                try{$stmt->execute([$ann]);}catch(Throwable $e){ $pdo->prepare('DELETE FROM kvl_settings WHERE skey=?')->execute(['announcement']); $pdo->prepare('INSERT INTO kvl_settings (skey,svalue) VALUES (?,?)')->execute(['announcement',$ann]); } 
+            } catch(Throwable $e){}
             kvl_bot_state_set($chatId,null); kvl_bot_send($token,$chatId,"✅ <b>BROADCAST SENT</b>\n━━━━━━━━━━━━━━━━━━━━\nUSERS: ".$sent."\nPANEL ANNOUNCEMENT: UPDATED\n━━━━━━━━━━━━━━━━━━━━"); return true;
         }
         if ($mode === 'customkey') {

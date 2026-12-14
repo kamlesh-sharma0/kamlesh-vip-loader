@@ -180,11 +180,10 @@ async function refreshFromServer() {
 }
 
 function isOwnerRole() { return (state.role || "") === "owner"; }
+function isMainOwner() { return isOwnerRole() && (String(state.username||'').toLowerCase() === 'kamlesh'); }
 function isAdminRole() { return (state.role || "") === "admin"; }
 function canManageUsers() { return isOwnerRole() || isAdminRole(); }
 function canCreateReferral() { return isOwnerRole() || isAdminRole(); }
-function canSeeSettingsStudio() { return isOwnerRole() && (state.userPerms || {}).owner === true; }
-function hasPerm(name) { const p = state.userPerms || {}; return isOwnerRole() ? !!p[name] : false; }
 
 function applyRole() {
   const owner = isOwnerRole();
@@ -199,9 +198,20 @@ function applyRole() {
     if (p === "referral") el.classList.toggle("hidden", !canRef);
   });
   $$(".owner-only").forEach(el => el.classList.toggle("hidden", !owner));
-  $$(".main-owner-only").forEach(el => el.classList.toggle("hidden", !(owner && (state.userPerms||{}).settings_studio !== false && (state.username||'').toLowerCase() === 'kamlesh')));
+  $$(".owner-only-ref").forEach(el => el.classList.toggle("hidden", !owner));
+  $$(".main-owner-only").forEach(el => el.classList.toggle("hidden", !isMainOwner()));
   $$(".admin-only").forEach(el => el.classList.toggle("hidden", !(owner || admin)));
   $$(".ref-only").forEach(el => el.classList.toggle("hidden", !canRef));
+
+  const refLevel = $("#refLevel");
+  if (refLevel) {
+    if (!owner) refLevel.value = "Reseller";
+    $$("#refLevel option").forEach(o => {
+      if (o.value === "Owner" || o.value === "Admin") o.hidden = !owner;
+    });
+  }
+  const addUserBtn = $("#addUserBtn");
+  if (addUserBtn) addUserBtn.classList.toggle("hidden", !owner);
 
   const cur = window.__currentPage;
   if ((cur === "owner" || cur === "pricing" || cur === "bots") && !owner) go("dashboard");
@@ -1196,7 +1206,7 @@ document.addEventListener("click", (e) => {
 
 
   if (e.target.closest("#exportCsvBtn")) { exportCsv(); return; }
-  if (e.target.closest("#addUserBtn")) { addUserModal(); return; }
+  if (e.target.closest("#addUserBtn")) { if (!isOwnerRole()) { toast("Owner access required","err"); return; } addUserModal(); return; }
   if (e.target.closest("#addBotBtn")) { addBotModal(); return; }
   if (e.target.closest("#addPlanBtn")) {
     state.plans.push({ id: Date.now(), hours: 24, label: "New Plan", tag: "", per: 100 });

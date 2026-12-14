@@ -110,17 +110,6 @@ function kvl_route(string $method, string $path): void
 
 /* ------------------------------ auth routes ------------------------------ */
 
-function kvl_public_user(array $user): array
-{
-    return [
-        'id'       => (int) $user['id'],
-        'username' => (string) $user['username'],
-        'fullname' => (string) $user['fullname'],
-        'role'     => (string) $user['role'],
-        'saldo'    => (int) $user['saldo'],
-    ];
-}
-
 function kvl_login(): void
 {
     $body = kvl_body();

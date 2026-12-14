@@ -504,7 +504,7 @@ function renderBots() {
       <div class="avatar-sm violet">${ic("send")}</div>
       <div class="row-main">
         <div class="nm">${esc(b.name || "BOT")} <span class="pill ${b.status === "active" ? "pill-green" : "pill-red"}"><span class="dot"></span> ${b.status === "active" ? "Active" : "Stopped"}</span></div>
-        <div class="sub">${esc(b.username || "")}${b.note ? " · " + esc(b.note) : ""}</div>
+        <div class="sub">${esc(b.username || "")}${b.chatId ? " · CHAT ID: " + esc(b.chatId) : ""}${b.note ? " · " + esc(b.note) : ""}</div>
       </div>
       <div class="row-side">
         <button class="btn btn-soft btn-sm" data-act="toggle-bot" data-id="${b.id}">${b.status === "active" ? "Stop" : "Start"}</button>
@@ -519,12 +519,13 @@ function addBotModal() {
   openModal(`
     ${modalHead("Create Bot", "send", "violet")}
     <div class="modal-body">
-      <p class="modal-note">Save your bot details here. This panel keeps bot records for the owner.</p>
+      <p class="modal-note"></p>
       <div class="form-grid" style="margin-top:12px">
         <label class="field"><span>Bot Name</span><input class="input" id="botName" placeholder="My Bot"></label>
         <label class="field"><span>Bot Username</span><input class="input" id="botUser" placeholder="@mybot"></label>
       </div>
       <label class="field" style="margin-top:10px"><span>Bot Token</span><input class="input" id="botToken" placeholder="123456:ABC..." autocomplete="off"></label>
+      <label class="field" style="margin-top:10px"><span>Owner Chat ID</span><input class="input" id="botChatId" placeholder="Telegram Chat ID"></label>
       <label class="field" style="margin-top:10px"><span>Note</span><input class="input" id="botNote" placeholder="Telegram Bot"></label>
     </div>
     <div class="modal-foot">
@@ -535,9 +536,11 @@ function addBotModal() {
     const name = ($("#botName").value || "").trim() || "Bot";
     const username = ($("#botUser").value || "").trim();
     const token = ($("#botToken").value || "").trim();
+    const chatId = ($("#botChatId").value || "").trim();
     const note = ($("#botNote").value || "").trim();
     if (!token) { toast("Bot token is required", "err"); return; }
-    state.bots.unshift({ id: Date.now(), name, username, token, note, status: "active", created: "Just now" });
+    if (!chatId) { toast("Owner chat ID is required", "err"); return; }
+    state.bots.unshift({ id: Date.now(), name, username, token, chatId, note, status: "active", created: "Just now" });
     save(); renderBots(); closeModal();
     toast("Bot created");
   });

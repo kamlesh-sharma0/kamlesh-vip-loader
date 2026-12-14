@@ -597,6 +597,7 @@ function kvl_save_settings(array $state): void
                 'name' => kvl_str($b['name'] ?? 'Bot', 60),
                 'username' => kvl_str($b['username'] ?? '', 60),
                 'token' => kvl_str($b['token'] ?? '', 120),
+                'chatId' => kvl_str($b['chatId'] ?? '', 40),
                 'note' => kvl_str($b['note'] ?? '', 120),
                 'status' => kvl_str($b['status'] ?? 'active', 20),
                 'created' => kvl_str($b['created'] ?? 'Just now', 40),

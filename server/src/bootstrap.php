@@ -507,7 +507,7 @@ function kvl_save_settings(array $state): void
             kvl_set_setting($key, kvl_str($state[$key], $key === 'contact' ? 80 : 60));
         }
     }
-    foreach (['maint', 'floatOn', 'safe', 'bannerHidden'] as $key) {
+    foreach (['maint', 'floatOn', 'safe'] as $key) {
         if (array_key_exists($key, $state)) {
             kvl_set_setting($key, kvl_bool($state[$key]));
         }

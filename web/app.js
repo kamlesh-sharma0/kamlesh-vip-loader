@@ -26,7 +26,7 @@ async function api(path, opts = {}) {
   return data;
 }
 
-const defaultAppearance = { logo: "K", accent: "#0b63e5", size: "normal", font: "inter" };
+const defaultAppearance = { logo: "K", accent: "#0b63e5", size: "normal", font: "serif" };
 const SIZE_PX = { compact: 16, normal: 17.5, large: 19, xl: 21 };
 const FONT_STACKS = {
   inter: '"Inter", "SF Pro Display", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif',
@@ -98,7 +98,8 @@ const seedState = () => ({
   plans: JSON.parse(JSON.stringify(seedPlans)),
   keys: JSON.parse(JSON.stringify(seedKeys)),
   users: JSON.parse(JSON.stringify(seedUsers)),
-  refs: JSON.parse(JSON.stringify(seedRefs))
+  refs: JSON.parse(JSON.stringify(seedRefs)),
+  bots: []
 });
 
 let state = load() || seedState();
@@ -118,6 +119,7 @@ function load() {
     merged.appearance = { ...base.appearance, ...(parsed.appearance || {}) };
     if (!Array.isArray(merged.users) || !merged.users.length) merged.users = base.users;
     if (!Array.isArray(merged.refs)) merged.refs = base.refs;
+    if (!Array.isArray(merged.bots)) merged.bots = [];
     if (!Array.isArray(merged.plans) || !merged.plans.length) merged.plans = base.plans;
     return merged;
   } catch (e) {
@@ -157,7 +159,8 @@ function applyServerState(data) {
     plans: Array.isArray(s.plans) && s.plans.length ? s.plans : base.plans,
     keys: Array.isArray(s.keys) ? s.keys : [],
     users: Array.isArray(s.users) ? s.users : [],
-    refs: Array.isArray(s.refs) ? s.refs : []
+    refs: Array.isArray(s.refs) ? s.refs : [],
+    bots: Array.isArray(s.bots) ? s.bots : []
   };
   if (data && data.user) {
     state.userName = data.user.fullname || data.user.username || state.userName;
@@ -176,15 +179,12 @@ async function refreshFromServer() {
 
 function applyRole() {
   const isOwner = (state.role || "owner") === "owner";
-  const ownerOnlyPages = ["owner", "pricing", "users", "referral"];
+  const ownerOnlyPages = ["owner", "pricing", "users", "referral", "bots"];
   $$("[data-page]").forEach(el => {
     if (ownerOnlyPages.includes(el.dataset.page)) el.classList.toggle("hidden", !isOwner);
   });
   $$(".owner-only").forEach(el => el.classList.toggle("hidden", !isOwner));
-  ["#addCreditsBtn", "#addCreditsBtn2"].forEach(sel => {
-    const el = $(sel);
-    if (el) el.classList.toggle("hidden", !isOwner);
-  });
+
   if (!isOwner && ownerOnlyPages.includes(window.__currentPage)) go("dashboard");
   const chip = $("#roleChip");
   if (chip) {
@@ -248,6 +248,10 @@ function tint(hex, amount) { return mixColor(hex, "#ffffff", amount); }
 function appearance() {
   return { ...defaultAppearance, ...(state.appearance || {}) };
 }
+function cleanLogo(v) {
+  const t = String(v || "").trim();
+  return t.slice(0, 4) || "K";
+}
 
 function applyAppearance() {
   const a = appearance();
@@ -263,21 +267,23 @@ function applyAppearance() {
   root.style.setProperty("--brand-ink", shade(a.accent, .38));
   root.style.setProperty("--brand-rgb", rgb.join(", "));
   root.style.fontSize = (SIZE_PX[a.size] || SIZE_PX.normal) + "px";
-  root.style.setProperty("--font", FONT_STACKS[a.font] || FONT_STACKS.inter);
-  $$(".logo, .preview-logo").forEach(el => { el.textContent = a.logo || "K"; });
+  root.style.setProperty("--font", FONT_STACKS[a.font] || FONT_STACKS.serif);
+  $$(".logo, .preview-logo").forEach(el => { el.textContent = cleanLogo(a.logo); });
 }
 
 function syncAppearanceControls() {
   const a = appearance();
-  if ($("#setLogo")) $("#setLogo").value = a.logo || "K";
-  if ($("#setFont")) $("#setFont").value = a.font;
+  if ($("#setLogo")) $("#setLogo").value = cleanLogo(a.logo);
+  if ($("#setFont")) $("#setFont").value = a.font || "serif";
   if ($("#accentColor")) $("#accentColor").value = a.accent;
   $$("#accentSwatches .swatch").forEach(b => b.classList.toggle("active", (b.dataset.accent || "").toLowerCase() === a.accent.toLowerCase()));
   $$("#sizeSeg button").forEach(b => b.classList.toggle("active", b.dataset.size === a.size));
 }
 
 function setAppearance(patch, opts = {}) {
-  state.appearance = { ...appearance(), ...patch };
+  const next = { ...appearance(), ...patch };
+  if (typeof next.logo === "string") next.logo = cleanLogo(next.logo);
+  state.appearance = next;
   applyAppearance();
   syncAppearanceControls();
   const pb = $("#previewBrand");
@@ -311,11 +317,13 @@ function renderStats() {
   const active = state.keys.filter(k => k.status === "active").length;
   const expired = state.keys.filter(k => k.status === "expired").length;
   const users = state.users.length;
+  const hk = $("#heroKeysCount"); if (hk) hk.textContent = total;
+  const hu = $("#heroUsersCount"); if (hu) hu.textContent = users;
   const cards = [
-    { icon: "key", tint: "", label: "Total Keys", value: total, trend: "+3 today" },
-    { icon: "shield", tint: "green", label: "Active Keys", value: active, trend: "live" },
-    { icon: "clock", tint: "red", label: "Expired Keys", value: expired, trend: "purge ready", down: true },
-    { icon: "users", tint: "violet", label: "Users", value: users, trend: "+1 this week" }
+    { icon: "key", tint: "", label: "Total Keys", value: total, trend: "TOTAL" },
+    { icon: "shield", tint: "green", label: "Active Keys", value: active, trend: "LIVE" },
+    { icon: "clock", tint: "red", label: "Expired Keys", value: expired, trend: "EXPIRED", down: expired > 0 },
+    { icon: "users", tint: "violet", label: "Users", value: users, trend: "TOTAL" }
   ];
   $("#statsGrid").innerHTML = cards.map(c => `
     <div class="stat">
@@ -454,6 +462,69 @@ function renderRefs() {
   $("#refCount").textContent = state.refs.length + " codes";
 }
 
+function renderBots() {
+  const box = $("#botList");
+  if (!box) return;
+  const bots = Array.isArray(state.bots) ? state.bots : [];
+  box.innerHTML = bots.length ? bots.map(b => `
+    <div class="row-item">
+      <div class="avatar-sm violet">${ic("send")}</div>
+      <div class="row-main">
+        <div class="nm">${esc(b.name || "BOT")} <span class="pill ${b.status === "active" ? "pill-green" : "pill-red"}"><span class="dot"></span> ${b.status === "active" ? "Active" : "Stopped"}</span></div>
+        <div class="sub">${esc(b.username || "")}${b.note ? " · " + esc(b.note) : ""}</div>
+      </div>
+      <div class="row-side">
+        <button class="btn btn-soft btn-sm" data-act="toggle-bot" data-id="${b.id}">${b.status === "active" ? "Stop" : "Start"}</button>
+        <button class="icon-btn danger" data-act="delete-bot" data-id="${b.id}" title="Delete">${ic("trash")}</button>
+      </div>
+    </div>`).join("") : emptyState("send", "No bots", "Create your bot from this panel.");
+  const c = $("#botCount"); if (c) c.textContent = bots.length;
+}
+
+function addBotModal() {
+  if ((state.role || "owner") !== "owner") { toast("Owner access required", "err"); return; }
+  openModal(`
+    ${modalHead("Create Bot", "send", "violet")}
+    <div class="modal-body">
+      <p class="modal-note">Save your bot details here. This panel keeps bot records for the owner.</p>
+      <div class="form-grid" style="margin-top:12px">
+        <label class="field"><span>Bot Name</span><input class="input" id="botName" placeholder="My Music Bot"></label>
+        <label class="field"><span>Bot Username</span><input class="input" id="botUser" placeholder="@mybot"></label>
+      </div>
+      <label class="field" style="margin-top:10px"><span>Bot Token</span><input class="input" id="botToken" placeholder="123456:ABC..." autocomplete="off"></label>
+      <label class="field" style="margin-top:10px"><span>Note</span><input class="input" id="botNote" placeholder="Music bot"></label>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" data-close>Cancel</button>
+      <button class="btn" id="doAddBot">${ic("plus")} Create Bot</button>
+    </div>`);
+  $("#doAddBot").addEventListener("click", () => {
+    const name = ($("#botName").value || "").trim() || "Bot";
+    const username = ($("#botUser").value || "").trim();
+    const token = ($("#botToken").value || "").trim();
+    const note = ($("#botNote").value || "").trim();
+    if (!token) { toast("Bot token is required", "err"); return; }
+    state.bots.unshift({ id: Date.now(), name, username, token, note, status: "active", created: "Just now" });
+    save(); renderBots(); closeModal();
+    toast("Bot created");
+  });
+}
+
+function handleBotAction(act, id) {
+  const b = (state.bots || []).find(x => x.id === id);
+  if (!b) return;
+  if (act === "toggle-bot") {
+    b.status = b.status === "active" ? "stopped" : "active";
+    save(); renderBots();
+    toast(b.status === "active" ? "Bot started" : "Bot stopped");
+  } else if (act === "delete-bot") {
+    confirmDialog("Delete bot?", `${esc(b.name)} will be removed.`, "Delete", () => {
+      state.bots = state.bots.filter(x => x.id !== id);
+      save(); renderBots(); toast("Bot deleted");
+    }, true);
+  }
+}
+
 function emptyState(icon, title, text) {
   return `<div class="empty"><span class="icon-tile">${ic(icon)}</span><b>${title}</b>${text}</div>`;
 }
@@ -489,9 +560,7 @@ function renderBrandInputs() {
   const heroLabel = $("#heroLabel");
   if (heroLabel) heroLabel.textContent = isOwner ? "TOTAL USER CREDITS" : "MY BALANCE";
   const heroMeta = $("#heroMeta");
-  if (heroMeta) heroMeta.textContent = isOwner
-    ? "Combined balance of all users · add credits from Users"
-    : "Your wallet balance · contact the owner to add credits";
+  if (heroMeta) heroMeta.textContent = "";
   $("#announceText").value = state.announcement.text;
   $("#announceStyle").value = state.announcement.style;
   $("#announceActive").value = state.announcement.active ? "1" : "0";
@@ -528,6 +597,7 @@ function renderAll() {
   renderPricing();
   renderUsers();
   renderRefs();
+  renderBots();
   renderDurationSelect();
   renderBrandInputs();
   renderSecurity();
@@ -1050,6 +1120,7 @@ document.addEventListener("click", (e) => {
     const id = Number(keyBtn.dataset.id);
     if (["copy-key", "extend-key", "delete-key"].includes(act)) handleKeyAction(act, id);
     else if (["ban-user", "make-owner", "add-credits"].includes(act)) handleUserAction(act, id);
+    else if (["toggle-bot", "delete-bot"].includes(act)) handleBotAction(act, id);
     else if (act === "copy-ref") {
       const r = state.refs.find(x => x.id === id);
       if (r) copyText(r.code).then(ok => toast(ok ? "Referral code copied" : "Copy failed", ok ? "ok" : "err"));
@@ -1080,9 +1151,10 @@ document.addEventListener("click", (e) => {
   if (e.target.closest("#avatarBtn")) { go("settings"); return; }
   if (e.target.closest("#logoutBtn") || e.target.closest("#logoutBtn2")) { logout(); return; }
 
-  if (e.target.closest("#addCreditsBtn") || e.target.closest("#addCreditsBtn2")) { creditsModal(); return; }
+
   if (e.target.closest("#exportCsvBtn")) { exportCsv(); return; }
   if (e.target.closest("#addUserBtn")) { addUserModal(); return; }
+  if (e.target.closest("#addBotBtn")) { addBotModal(); return; }
   if (e.target.closest("#addPlanBtn")) {
     state.plans.push({ id: Date.now(), hours: 24, label: "New Plan", tag: "", per: 100 });
     save(); renderPricing(); toast("Plan added — edit the details");
@@ -1104,7 +1176,12 @@ document.addEventListener("input", (e) => {
   if (e.target.id === "keySearch") { keySearch = e.target.value; renderKeys(); }
   if (e.target.id === "userSearch") { userSearch = e.target.value; renderUsers(); }
   if (e.target.id === "accentColor") setAppearance({ accent: e.target.value });
-  if (e.target.id === "setLogo") setAppearance({ logo: e.target.value.trim() || "K" }, { silent: true });
+  if (e.target.id === "setLogo") {
+    const raw = e.target.value.slice(0, 4);
+    e.target.value = raw;
+    state.appearance = { ...appearance(), logo: raw.trim() || "K" };
+    $$(".logo, .preview-logo").forEach(el => { el.textContent = raw.trim() || "K"; });
+  }
   if (e.target.id === "brandInput" || e.target.id === "setBrand") {
     const pb = $("#previewBrand");
     if (pb) pb.textContent = e.target.value || "KAMLESH";
@@ -1170,7 +1247,7 @@ $("#announceForm").addEventListener("submit", (e) => {
   state.announcement.active = $("#announceActive").value === "1";
   state.bannerHidden = false;
   save(); renderBrandInputs();
-  toast("Broadcast announcement updated successfully!");
+  toast("Announcement updated for all users");
 });
 
 $("#brandForm").addEventListener("submit", (e) => {
@@ -1184,8 +1261,8 @@ $("#brandForm").addEventListener("submit", (e) => {
 
 $("#appearanceForm").addEventListener("submit", (e) => {
   e.preventDefault();
-  const logo = ($("#setLogo").value || "K").trim().slice(0, 2) || "K";
-  state.appearance = { ...appearance(), logo, font: $("#setFont").value };
+  const logo = ($("#setLogo").value || "K").trim().slice(0, 4) || "K";
+  state.appearance = { ...appearance(), logo, font: $("#setFont").value || "serif" };
   save();
   applyBrand();
   syncAppearanceControls();

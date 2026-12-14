@@ -442,6 +442,7 @@ function kvl_state(array $user): array
 
     $appearance = json_decode($settings['appearance'] ?? KVL_DEFAULT_APPEARANCE, true);
     $announcement = json_decode($settings['announcement'] ?? KVL_DEFAULT_ANNOUNCEMENT, true);
+    $bots = json_decode($settings['bots'] ?? '[]', true);
 
     $wallet = $isOwner
         ? (int) $pdo->query("SELECT COALESCE(SUM(saldo), 0) FROM kvl_users WHERE role <> 'owner'")->fetchColumn()
@@ -466,6 +467,7 @@ function kvl_state(array $user): array
         'keys'         => $keys,
         'users'        => $users,
         'refs'         => $refs,
+        'bots'         => is_array($bots) ? array_values($bots) : [],
     ];
 }
 
@@ -523,7 +525,7 @@ function kvl_save_settings(array $state): void
             'logo'   => kvl_str($state['appearance']['logo'] ?? 'K', 4) ?: 'K',
             'accent' => kvl_str($state['appearance']['accent'] ?? '#0b63e5', 9),
             'size'   => kvl_str($state['appearance']['size'] ?? 'normal', 12),
-            'font'   => kvl_str($state['appearance']['font'] ?? 'inter', 12),
+            'font'   => kvl_str($state['appearance']['font'] ?? 'serif', 12),
         ];
         if (!preg_match('/^#[0-9a-fA-F]{6}$/', $ap['accent'])) {
             $ap['accent'] = '#0b63e5';
@@ -532,9 +534,26 @@ function kvl_save_settings(array $state): void
             $ap['size'] = 'normal';
         }
         if (!in_array($ap['font'], ['inter', 'system', 'rounded', 'serif'], true)) {
-            $ap['font'] = 'inter';
+            $ap['font'] = 'serif';
         }
         kvl_set_setting('appearance', json_encode($ap, JSON_UNESCAPED_UNICODE));
+    }
+    if (isset($state['bots']) && is_array($state['bots'])) {
+        $bots = [];
+        foreach ($state['bots'] as $b) {
+            if (!is_array($b)) continue;
+            $bots[] = [
+                'id' => kvl_int($b['id'] ?? 0, 0, 0, PHP_INT_MAX),
+                'name' => kvl_str($b['name'] ?? 'Bot', 60),
+                'username' => kvl_str($b['username'] ?? '', 60),
+                'token' => kvl_str($b['token'] ?? '', 120),
+                'note' => kvl_str($b['note'] ?? '', 120),
+                'status' => kvl_str($b['status'] ?? 'active', 20),
+                'created' => kvl_str($b['created'] ?? 'Just now', 40),
+            ];
+            if (count($bots) >= 20) break;
+        }
+        kvl_set_setting('bots', json_encode($bots, JSON_UNESCAPED_UNICODE));
     }
 }
 

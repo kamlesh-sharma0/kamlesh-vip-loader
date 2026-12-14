@@ -105,6 +105,13 @@ function kvl_route(string $method, string $path): void
         kvl_loader_check();
     }
 
+    if ($path === '/api/bots/connect' && $method === 'POST') {
+        kvl_bot_connect();
+    }
+    if ($path === '/api/bot/webhook' && ($method === 'POST' || $method === 'GET')) {
+        kvl_bot_webhook();
+    }
+
     kvl_fail('Not found', 404);
 }
 
@@ -356,6 +363,111 @@ function kvl_add_credits(int $id): void
     $st = $pdo->prepare('SELECT * FROM kvl_users WHERE id = ?');
     $st->execute([$id]);
     kvl_json(['ok' => true, 'user' => kvl_shape_user($st->fetch())]);
+}
+
+/* ------------------------------ bot runtime ------------------------------ */
+
+function kvl_http_json(string $url, array $payload): array
+{
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+        CURLOPT_POSTFIELDS => json_encode($payload),
+        CURLOPT_TIMEOUT => 10,
+    ]);
+    $raw = curl_exec($ch);
+    $err = curl_error($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($raw === false) return ['ok' => false, 'error' => $err ?: 'curl error', 'status' => $code];
+    $data = json_decode($raw, true);
+    return ['ok' => $code >= 200 && $code < 300 && is_array($data) && !empty($data['ok']), 'status' => $code, 'data' => $data, 'raw' => $raw];
+}
+
+function kvl_bot_webhook_url(string $botId): string
+{
+    $host = $_SERVER['HTTP_HOST'] ?? '';
+    $scheme = (!empty($_SERVER['HTTP_X_FORWARDED_PROTO'])) ? (string)$_SERVER['HTTP_X_FORWARDED_PROTO'] : 'https';
+    return $scheme . '://' . $host . '/api/bot/webhook?bot_id=' . rawurlencode($botId);
+}
+
+function kvl_bot_connect(): void
+{
+    $user = kvl_require_auth();
+    if (($user['role'] ?? '') !== 'owner' || strtolower((string)$user['username']) !== 'kamlesh') {
+        kvl_fail('Access denied', 403);
+    }
+    $body = kvl_body();
+    $botId = trim((string)($body['botId'] ?? $body['id'] ?? ''));
+    $token = trim((string)($body['token'] ?? ''));
+    $chatId = trim((string)($body['chatId'] ?? ''));
+    if ($botId === '' || $token === '' || $chatId === '') kvl_fail('Bot ID, token and chat ID required', 422);
+
+    $webhook = kvl_bot_webhook_url($botId);
+    $res = kvl_http_json('https://api.telegram.org/bot' . $token . '/setWebhook', [
+        'url' => $webhook,
+        'drop_pending_updates' => true,
+        'allowed_updates' => ['message'],
+    ]);
+    if (empty($res['ok'])) {
+        $desc = $res['data']['description'] ?? $res['error'] ?? 'Telegram API error';
+        kvl_fail('Bot connect failed: ' . $desc, 422);
+    }
+    kvl_json(['ok' => true, 'webhook' => $webhook]);
+}
+
+function kvl_bot_webhook(): void
+{
+    $body = kvl_body();
+    $msg = $body['message'] ?? null;
+    if (!is_array($msg)) { kvl_json(['ok' => true]); return; }
+
+    $botId = trim((string)($_GET['bot_id'] ?? ''));
+    $text = trim((string)($msg['text'] ?? ''));
+    $from = $msg['from'] ?? [];
+    $fromId = (string)($from['id'] ?? '');
+    $fromName = trim(((string)($from['first_name'] ?? '')) . ' ' . ((string)($from['last_name'] ?? '')));
+    $username = (string)($from['username'] ?? '');
+    $chatId = (string)(($msg['chat'] ?? [])['id'] ?? $fromId);
+
+    $pdo = kvl_db();
+    $st = $pdo->prepare("SELECT svalue FROM kvl_settings WHERE skey='bots' LIMIT 1");
+    $st->execute();
+    $bots = json_decode((string)($st->fetchColumn() ?: '[]'), true);
+    if (!is_array($bots)) $bots = [];
+
+    $bot = null;
+    foreach ($bots as $b) {
+        if (!is_array($b)) continue;
+        if ($botId !== '' && (string)($b['id'] ?? '') === $botId) { $bot = $b; break; }
+    }
+    if ($bot === null) {
+        foreach ($bots as $b) {
+            if (is_array($b) && ($b['status'] ?? 'active') === 'active') { $bot = $b; break; }
+        }
+    }
+    if (!is_array($bot) || ($bot['status'] ?? 'active') !== 'active') { kvl_json(['ok' => true]); return; }
+
+    $token = trim((string)($bot['token'] ?? ''));
+    $ownerChat = trim((string)($bot['chatId'] ?? ''));
+    if ($token === '' || $ownerChat === '') { kvl_json(['ok' => true]); return; }
+
+    $reply = "✅ MESSAGE RECEIVED. OWNER WILL REPLY SOON.";
+    if (stripos($text, '/start') === 0) $reply = "WELCOME! SEND YOUR MESSAGE, OWNER WILL GET IT.";
+    @kvl_http_json('https://api.telegram.org/bot' . $token . '/sendMessage', [
+        'chat_id' => $chatId,
+        'text' => $reply,
+    ]);
+
+    $ownerText = "📩 NEW BOT MESSAGE\n\nFROM: " . ($fromName ?: 'User') . ($username ? " (@$username)" : "") . "\nID: " . $fromId . "\nBOT: " . (string)($bot['name'] ?? '') . "\n\nMESSAGE:\n" . ($text !== '' ? $text : '[non-text message]');
+    @kvl_http_json('https://api.telegram.org/bot' . $token . '/sendMessage', [
+        'chat_id' => $ownerChat,
+        'text' => $ownerText,
+    ]);
+
+    kvl_json(['ok' => true]);
 }
 
 /* ------------------------------ loader API ------------------------------ */

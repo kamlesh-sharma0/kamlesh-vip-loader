@@ -507,6 +507,7 @@ function renderBots() {
         <div class="sub">${esc(b.username || "")}${b.chatId ? " · CHAT ID: " + esc(b.chatId) : ""}${b.note ? " · " + esc(b.note) : ""}</div>
       </div>
       <div class="row-side">
+        <button class="btn btn-soft btn-sm" data-act="edit-bot" data-id="${b.id}">Edit</button>
         <button class="btn btn-soft btn-sm" data-act="toggle-bot" data-id="${b.id}">${b.status === "active" ? "Stop" : "Start"}</button>
         <button class="icon-btn danger" data-act="delete-bot" data-id="${b.id}" title="Delete">${ic("trash")}</button>
       </div>
@@ -514,41 +515,65 @@ function renderBots() {
   const c = $("#botCount"); if (c) c.textContent = bots.length;
 }
 
-function addBotModal() {
+function addBotModal(editId) {
   if ((state.role || "owner") !== "owner") { toast("Owner access required", "err"); return; }
+  const editing = editId ? (state.bots || []).find(b => b.id === editId) : null;
   openModal(`
-    ${modalHead("Create Bot", "send", "violet")}
+    ${modalHead(editing ? "Edit Bot" : "Create Bot", "send", "violet")}
     <div class="modal-body">
       <p class="modal-note"></p>
       <div class="form-grid" style="margin-top:12px">
-        <label class="field"><span>Bot Name</span><input class="input" id="botName" placeholder="My Bot"></label>
-        <label class="field"><span>Bot Username</span><input class="input" id="botUser" placeholder="@mybot"></label>
+        <label class="field"><span>Bot Name</span><input class="input" id="botName" placeholder="My Bot" value="${esc(editing?.name || "")}"></label>
+        <label class="field"><span>Bot Username</span><input class="input" id="botUser" placeholder="@mybot" value="${esc(editing?.username || "")}"></label>
       </div>
-      <label class="field" style="margin-top:10px"><span>Bot Token</span><input class="input" id="botToken" placeholder="123456:ABC..." autocomplete="off"></label>
-      <label class="field" style="margin-top:10px"><span>Owner Chat ID</span><input class="input" id="botChatId" placeholder="Telegram Chat ID"></label>
-      <label class="field" style="margin-top:10px"><span>Note</span><input class="input" id="botNote" placeholder="Telegram Bot"></label>
+      <label class="field" style="margin-top:10px"><span>Bot Token</span><input class="input" id="botToken" placeholder="123456:ABC..." autocomplete="off" value="${esc(editing?.token || "")}"></label>
+      <label class="field" style="margin-top:10px"><span>Owner Chat ID</span><input class="input" id="botChatId" placeholder="Telegram Chat ID" value="${esc(editing?.chatId || "")}"></label>
+      <label class="field" style="margin-top:10px"><span>Note</span><input class="input" id="botNote" placeholder="Telegram Bot" value="${esc(editing?.note || "")}"></label>
     </div>
     <div class="modal-foot">
       <button class="btn btn-ghost" data-close>Cancel</button>
-      <button class="btn" id="doAddBot">${ic("plus")} Create Bot</button>
+      ${editing ? `<button class="btn btn-soft" id="doConnectBot">Connect</button>` : ""}
+      <button class="btn" id="doAddBot">${ic("plus")} ${editing ? "Save Bot" : "Create Bot"}</button>
     </div>`);
-  $("#doAddBot").addEventListener("click", () => {
+  const collect = () => {
     const name = ($("#botName").value || "").trim() || "Bot";
     const username = ($("#botUser").value || "").trim();
     const token = ($("#botToken").value || "").trim();
     const chatId = ($("#botChatId").value || "").trim();
     const note = ($("#botNote").value || "").trim();
-    if (!token) { toast("Bot token is required", "err"); return; }
-    if (!chatId) { toast("Owner chat ID is required", "err"); return; }
-    state.bots.unshift({ id: Date.now(), name, username, token, chatId, note, status: "active", created: "Just now" });
-    save(); renderBots(); closeModal();
-    toast("Bot created");
+    if (!token) { toast("Bot token is required", "err"); return null; }
+    if (!chatId) { toast("Owner chat ID is required", "err"); return null; }
+    return { name, username, token, chatId, note };
+  };
+  $("#doAddBot").addEventListener("click", async () => {
+    const data = collect(); if (!data) return;
+    if (editing) {
+      Object.assign(editing, data);
+      save(); renderBots(); closeModal(); toast("Bot updated");
+      // auto connect after save
+      try { await api("/bots/connect", { method: "POST", body: { botId: String(editing.id), token: editing.token, chatId: editing.chatId } }); toast("Bot connected"); } catch (e) { toast("Saved, connect failed: " + e.message, "err"); }
+    } else {
+      const bot = { id: Date.now(), ...data, status: "active", created: "Just now" };
+      state.bots.unshift(bot);
+      save(); renderBots(); closeModal(); toast("Bot created");
+      try { await api("/bots/connect", { method: "POST", body: { botId: String(bot.id), token: bot.token, chatId: bot.chatId } }); toast("Bot connected"); } catch (e) { toast("Saved, connect failed: " + e.message, "err"); }
+    }
+  });
+  const cb = $("#doConnectBot");
+  if (cb) cb.addEventListener("click", async () => {
+    const data = collect(); if (!data || !editing) return;
+    Object.assign(editing, data); save(); renderBots();
+    cb.disabled = true;
+    try { await api("/bots/connect", { method: "POST", body: { botId: String(editing.id), token: editing.token, chatId: editing.chatId } }); toast("Bot connected"); }
+    catch (e) { toast(e.message, "err"); }
+    cb.disabled = false;
   });
 }
 
 function handleBotAction(act, id) {
   const b = (state.bots || []).find(x => x.id === id);
   if (!b) return;
+  if (act === "edit-bot") { addBotModal(id); return; }
   if (act === "toggle-bot") {
     b.status = b.status === "active" ? "stopped" : "active";
     save(); renderBots();
@@ -671,17 +696,20 @@ function updatePrice() {
 }
 
 /* ------------------------------ navigation ------------------------------ */
-function go(page) {
+function go(page, opts = {}) {
   window.__currentPage = page;
+  try { localStorage.setItem("kamlesh_vip_last_page", page); } catch (e) {}
   $$(".page").forEach(p => p.classList.toggle("hidden", p.id !== "page-" + page));
   $$(".nav-link").forEach(b => b.classList.toggle("active", b.dataset.page === page));
   $$("#bottomNav button").forEach(b => b.classList.toggle("active", b.dataset.page === page && !b.hasAttribute("data-goto-generate")));
   closeSidebar();
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  if (!opts.noScroll) window.scrollTo({ top: 0, behavior: "smooth" });
   if (page === "keys") renderKeys();
   if (page === "pricing") renderPricing();
   if (page === "users") renderUsers();
   if (page === "referral") renderRefs();
+  if (page === "bots") renderBots();
+  if (page === "notifications") renderNotifications();
   if (page === "settings" || page === "owner") renderBrandInputs();
 }
 
@@ -694,7 +722,7 @@ function closeSidebar() {
   $("#scrim").classList.remove("show");
 }
 
-function showShell(name) {
+function showShell(name, opts = {}) {
   if (name) state.userName = name;
   applyBrand();
   $("#bootScreen").classList.add("hidden");
@@ -702,7 +730,16 @@ function showShell(name) {
   $("#shell").classList.remove("hidden");
   renderAll();
   applyRole();
-  go("dashboard");
+  let page = opts.page || "dashboard";
+  try { if (!opts.page) page = localStorage.getItem("kamlesh_vip_last_page") || "dashboard"; } catch (e) {}
+  const allowed = ["dashboard","keys","pricing","owner","users","referral","settings","bots","notifications"];
+  if (!allowed.includes(page)) page = "dashboard";
+  // permission guards
+  if ((page === "owner" || page === "pricing") && !isOwnerRole()) page = "dashboard";
+  if (page === "bots" && !isMainOwner()) page = "dashboard";
+  if (page === "users" && !canManageUsers()) page = "dashboard";
+  if (page === "referral" && !canCreateReferral()) page = "dashboard";
+  go(page, { noScroll: true });
 }
 function showAuth() {
   $("#bootScreen").classList.add("hidden");
@@ -1178,7 +1215,7 @@ document.addEventListener("click", (e) => {
     const id = Number(keyBtn.dataset.id);
     if (["copy-key", "extend-key", "delete-key"].includes(act)) handleKeyAction(act, id);
     else if (["ban-user", "make-owner"].includes(act)) handleUserAction(act, id);
-    else if (["toggle-bot", "delete-bot"].includes(act)) handleBotAction(act, id);
+    else if (["toggle-bot", "delete-bot", "edit-bot"].includes(act)) handleBotAction(act, id);
     else if (act === "copy-ref") {
       const r = state.refs.find(x => x.id === id);
       if (r) copyText(r.code).then(ok => toast(ok ? "Referral code copied" : "Copy failed", ok ? "ok" : "err"));

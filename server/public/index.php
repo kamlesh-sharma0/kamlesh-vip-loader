@@ -255,12 +255,14 @@ function kvl_change_password(): void
 
 function kvl_create_user(): void
 {
-    kvl_require_auth('owner');
+    $me = kvl_require_auth(); // owner or admin
+    if (!in_array($me['role'], ['owner','admin'], true)) kvl_fail('Access denied', 403);
     $body = kvl_body();
     $username = strtolower(kvl_str($body['username'] ?? '', 25));
     $fullname = kvl_str($body['fullname'] ?? '', 40);
     $password = (string) ($body['password'] ?? '');
     $role = kvl_role((string) ($body['role'] ?? 'reseller'));
+    if ($me['role'] !== 'owner') $role = 'reseller';
     $saldo = kvl_int($body['saldo'] ?? 0, 0, 0, PHP_INT_MAX);
 
     if (!preg_match('/^[a-z0-9_]{4,25}$/i', $username)) {
@@ -278,8 +280,8 @@ function kvl_create_user(): void
     }
 
     $st = $pdo->prepare(
-        'INSERT INTO kvl_users (username, fullname, email, password_hash, role, status, saldo, created_at)
-         VALUES (?, ?, ?, ?, ?, 1, ?, ?)'
+        'INSERT INTO kvl_users (username, fullname, email, password_hash, role, status, saldo, created_at, created_by)
+         VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)'
     );
     $st->execute([
         $username,
@@ -289,6 +291,7 @@ function kvl_create_user(): void
         $role,
         $saldo,
         kvl_now(),
+        (int)$me['id'],
     ]);
     $id = (int) $pdo->lastInsertId();
 

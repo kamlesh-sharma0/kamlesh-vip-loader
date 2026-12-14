@@ -212,7 +212,7 @@ function applyRole() {
     });
   }
   const addUserBtn = $("#addUserBtn");
-  if (addUserBtn) addUserBtn.classList.toggle("hidden", !owner);
+  if (addUserBtn) addUserBtn.classList.toggle("hidden", !(owner || admin));
 
   const cur = window.__currentPage;
   if ((cur === "owner" || cur === "pricing") && !owner) go("dashboard");
@@ -469,7 +469,7 @@ function renderUsers() {
         <div class="sub">${u.keys} keys · balance ${u.saldo === "Unlimited" ? "∞ Unlimited" : money(u.saldo)} · <span style="color:${u.status === "Banned" ? "var(--red)" : "var(--green)"};font-weight:700">${u.status}</span></div>
       </div>
       <div class="row-side">
-        ${owner && u.role !== "Owner" ? `<button class="btn btn-soft btn-sm" data-act="make-owner" data-id="${u.id}">${ic("crown")} Make Owner</button>` : ""}
+        ${isMainOwner() && u.role !== "Owner" ? `<button class="btn btn-soft btn-sm" data-act="make-owner" data-id="${u.id}">${ic("crown")} Make Owner</button>` : ""}
         ${owner ? `<button class="icon-btn ${u.status === "Banned" ? "" : "danger"}" data-act="ban-user" data-id="${u.id}" title="${u.status === "Banned" ? "Unban" : "Ban"}">
           ${ic(u.status === "Banned" ? "check" : "ban")}
         </button>` : ""}

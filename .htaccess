@@ -1,0 +1,8 @@
+# CREATE BY @KAMLESHMODZZ CHANNEL LINK @SRCWALA1
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+  RewriteRule ^$ server/public/ [L]
+  RewriteCond %{REQUEST_URI} !^/server/public/
+  RewriteRule ^(.*)$ server/public/$1 [L]
+</IfModule>

@@ -1,193 +1,210 @@
 <!-- CREATE BY @KAMLESHMODZZ CHANNEL LINK @SRCWALA1 -->
-# KAMLESH VIP PANEL — SETUP GUIDE (HINDI)
+# KAMLESH VIP PANEL — cPanel SETUP GUIDE (HINDI)
 
-Ye guide isliye hai taaki koi bhi is ZIP ko use karke apna panel bana sake.
-
-## 0) IMPORTANT (cPanel/paid hosting ke liye)
-Is version me **MySQL support add kar diya gaya hai** (cPanel ke liye).
-
-Aap 2 tareeke se chala sakte ho:
-- **cPanel / paid hosting:** MySQL (recommended)
-- **Render / VPS:** PostgreSQL (Neon) ya SQLite
-
-> Agar hosting sirf MySQL deti hai, ab ye chalega.
+Ye package **cPanel / paid hosting** ke liye ready hai.  
+Isme database **cPanel MySQL** me hi banega (Neon/Render ki zarurat nahi).
 
 ---
 
-## 1) ZIP me kya hai
+## 1) cPanel me kya chahiye
 
-- `server/public/` = **cPanel-ready web folder** (index.php + panel files)
-- `server/src/` = backend core, schema, config loader
-- `server/config.sample.php` = cPanel config sample
-- `server/src/schema_mysql.sql` = MySQL schema (cPanel)
-- `server/src/schema_pgsql.sql` = PostgreSQL schema
-- `server/src/schema_sqlite.sql` = SQLite schema
-- `Dockerfile`, `render.yaml` = Render deploy
+- PHP **8.1+** (8.2 best)
+- MySQL Database
+- PHP extensions: `pdo_mysql`, `mbstring`, `curl`, `json`, `openssl`
 
 ---
 
-## 2) cPanel (Paid hosting) par setup — STEP BY STEP
+## 2) Step-by-step setup (cPanel)
 
-### Step 1: Domain/Subdomain ready karo
-cPanel me domain ya subdomain banao (jaise `panel.yourdomain.com`).
+### Step 1: ZIP upload
+1. cPanel login karo.
+2. **File Manager** open karo.
+3. Apna domain folder open karo (jaise `public_html` ya subdomain folder).
+4. Is ZIP ko upload karo.
+5. ZIP ko **Extract** karo.
 
-### Step 2: ZIP upload karo
-1. cPanel > **File Manager**
-2. Domain ke folder me jao (jaise `public_html/panel` ya subdomain folder)
-3. ZIP upload karo
-4. Extract karo
+### Step 2: Domain ka Document Root set karo
+cPanel > **Domains** / **Subdomains** me jao aur domain ka Document Root ye set karo:
 
-### Step 3: Document Root sahi set karo (MOST IMPORTANT)
-cPanel > **Domains** / **Subdomains** me document root is folder par set karo:
-
-`.../server/public`
+`/home/CPANEL_USER/public_html/PROJECT_FOLDER/server/public`
 
 Example:
-- agar project yahan extract hua: `/home/username/panel-project/`
-- to document root hona chahiye: `/home/username/panel-project/server/public`
+- Project extract hua: `public_html/kamlesh-panel`
+- To Document Root: `public_html/kamlesh-panel/server/public`
 
-> Galat root (`server/` ya project root) set karoge to 404/blank aa sakta hai.
+> Ye sabse important step hai.
 
-### Step 4: MySQL Database banao
-cPanel > **MySQL® Database Wizard**:
-1. Database banao (example: `cpuser_panel`)
-2. User banao (example: `cpuser_panelu`)
-3. Strong password set karo
-4. User ko database par **ALL PRIVILEGES** do
+### Step 3: MySQL Database banao (cPanel me)
+cPanel > **MySQL® Database Wizard** open karo.
 
-Ye details note karo:
-- DB Host: usually `localhost`
-- DB Name
-- DB User
-- DB Password
+1. **Database name** banao  
+   Example: `cpuser_panel`
+2. **Database user (ID)** banao  
+   Example: `cpuser_panelu`
+3. **Password** banao (strong password)
+4. User ko database par **ALL PRIVILEGES** do.
 
-### Step 5: config.php banao
-1. `server/config.sample.php` ko copy karo
-2. Naam rakho: `server/config.php`
-3. Isko edit karo:
+Ab ye 3 cheez note karo:
+- DB Name = `cpuser_panel`
+- DB User/ID = `cpuser_panelu`
+- DB Password = jo tumne banaya
 
-**File:** `server/config.php`
+> Note: cPanel me naam ke aage prefix lagta hai (jaise `myid_...`). Poora naam use karna.
+
+### Step 4: config.php me DB ID/password dalo
+File Manager me jao:
+
+`server/config.sample.php`
+
+1. Is file ko copy karo.
+2. Copy ka naam rakho: `config.php` (same `server/` folder me)
+3. `server/config.php` edit karo aur apni details bharo:
+
 ```php
+<?php
 return [
+    // cPanel MySQL details
     'DB_HOST' => 'localhost',
     'DB_PORT' => '3306',
-    'DB_NAME' => 'cpuser_panel',
-    'DB_USER' => 'cpuser_panelu',
-    'DB_PASS' => 'YOUR_DB_PASSWORD',
+    'DB_NAME' => 'cpuser_panel',      // yaha cPanel database name
+    'DB_USER' => 'cpuser_panelu',     // yaha cPanel database user/ID
+    'DB_PASS' => 'YOUR_DB_PASSWORD',  // yaha cPanel database password
 
-    // first install owner login
+    // Panel owner login (first install)
     'OWNER_USERNAME' => 'admin',
     'OWNER_PASSWORD' => 'StrongPass@123',
     'OWNER_NAME' => 'ADMIN',
 
-    // bot webhook ke liye public domain
-    'APP_BASE_URL' => 'https://panel.yourdomain.com',
+    // Apna domain (bot webhook ke liye)
+    'APP_BASE_URL' => 'https://yourdomain.com',
 ];
 ```
 
-### Step 6: PHP version/extensions
+**Kahan kya dalna hai:**
+- `DB_NAME` = cPanel ka Database Name
+- `DB_USER` = cPanel ka Database Username/ID
+- `DB_PASS` = cPanel ka Database Password
+- `DB_HOST` = mostly `localhost` hi rahega (agar hosting alag host de to wahi)
+
+### Step 5: PHP version/extension check
 cPanel > **Select PHP Version**:
-- PHP 8.1+ (8.2 recommended)
-- Extensions ON: `pdo_mysql`, `mbstring`, `curl`, `json`, `openssl`
+- PHP 8.1+ select karo
+- `pdo_mysql` ON
+- `mbstring` ON
+- `curl` ON
+- `json` ON
+- `openssl` ON
 
-### Step 7: Permission
-`server/writable` folder writable hona chahiye (755/775).
+### Step 6: Permission
+`server/writable` folder ko writable permission do (755/775).
 
-### Step 8: Open/Test
-- `https://panel.yourdomain.com/api/health`
-- `https://panel.yourdomain.com/` (login page)
+### Step 7: Panel open karo
+Browser me open karo:
+- `https://yourdomain.com/` (login page)
+- `https://yourdomain.com/api/health` (health check)
 
-Login: wahi jo `server/config.php` me OWNER_USERNAME / OWNER_PASSWORD diya.
-
----
-
-## 3) Apna branding/owner kaise badle (exact)
-
-> Best way: `server/config.php` me OWNER/URL set karo. Branding panel Settings se bhi ho jayegi.
-
-### File: `server/src/bootstrap.php` (default values / fallback)
-- Line 169: `kvl_env('OWNER_USERNAME', 'kamlesh')` → default username fallback
-- Line 170: `kvl_env('OWNER_PASSWORD', 'kamlesh@123')` → default password fallback
-- Line 171: `kvl_env('OWNER_NAME', 'Kamlesh')` → default owner name fallback
-- Line 180: `'brand' => 'KAMLESH'` → default brand
-- Line 181: `'tagline' => 'VIP PANEL'` → default tagline
-- Line 182: `'contact' => '@KAMLESHMODZZ'` → default telegram
-- Line 183: `'mod' => 'KAMLESH LOADER'` → default mod
-- Line 184: `'floatText' => 'KAMLESH VIP • SAFE • FAST'` → default float text
-
-### File: `web/index.html` (login page + settings UI defaults)
-- Line 100: `https://t.me/KAMLESHMODZZ...` aur `Forgot password? @KAMLESHMODZZ`
-  - Dono jagah `KAMLESHMODZZ` apne Telegram username se badlo.
-- Line 717: `value="KAMLESH"` → brand
-- Line 721: `value="VIP PANEL"` → tagline
-- Line 725: `value="@KAMLESHMODZZ"` → telegram
-- Line 729: `value="KAMLESH LOADER"` → mod name
-
-### File: `web/app.js` (frontend default state)
-- Line 81: `userName: "Kamlesh"`
-- Line 82: `brand: "KAMLESH"`
-- Line 83: `tagline: "VIP PANEL"`
-- Line 84: `contact: "@KAMLESHMODZZ"`
-- Line 85: `mod: "KAMLESH LOADER"`
-- Line 86: `floatText: "KAMLESH VIP • SAFE • FAST"`
-
-### File: `server/public/index.php` (bot messages me Telegram username)
-- `@KAMLESHMODZZ` search karke apna username lagao (prices/help/account/owner replies me).
-
-Search command:
-```bash
-grep -n "@KAMLESHMODZZ\|KAMLESH" server/src/bootstrap.php web/index.html web/app.js server/public/index.php
-```
+Login:
+- Username = `OWNER_USERNAME` (config.php wala)
+- Password = `OWNER_PASSWORD` (config.php wala)
 
 ---
 
-## 4) Bot setup (Telegram)
+## 3) Bot connect (Telegram)
 
-1. @BotFather se bot token lo
-2. Panel login > Bot Board
-3. Bot name, username, token, owner chat ID bharo
-4. Save/Connect dabao
-5. Telegram me `/start` bhejo
+1. @BotFather se bot token lo.
+2. Panel login karo > **Bot Board**.
+3. Bot name, username, token, owner chat ID bharo.
+4. **Save/Connect** dabao.
+5. Telegram me bot ko `/start` bhejo.
 
-**Important:** `APP_BASE_URL` sahi public HTTPS domain hona chahiye (config.php me).
-
----
-
-## 5) Database import (manual, optional)
-Normal case me zarurat nahi (app auto table bana deta hai).
-
-Agar manually karna ho:
-- cPanel > phpMyAdmin > apna DB select karo > Import
-- `server/src/schema_mysql.sql` import karo
+> `server/config.php` me `APP_BASE_URL` me apna sahi domain hona chahiye (`https://...`).
 
 ---
 
-## 6) Common issues
+## 4) Branding / naam kaise badle
 
-### 500 / blank page
-- PHP 8+ nahi hai
-- `pdo_mysql` extension off hai
-- `server/config.php` galat hai
-- document root `server/public` nahi hai
+### A. Sabse easy
+Panel login ke baad **Settings** page se brand/tagline/contact/mod name change kar do.
 
-### Database connection failed
-- DB_HOST/DB_NAME/DB_USER/DB_PASS galat
-- DB user ko privileges nahi mile
-- Host `localhost` ki jagah hosting ka DB host ho sakta hai (hosting details dekho)
+### B. Code/config me default badlna ho
+
+#### `server/config.php`
+- `OWNER_USERNAME` = apna admin username
+- `OWNER_PASSWORD` = apna password
+- `OWNER_NAME` = apna naam
+- `APP_BASE_URL` = apna domain
+
+#### `server/src/bootstrap.php` (fallback defaults)
+- Line 169: `'kamlesh'` → default owner username
+- Line 170: `'kamlesh@123'` → default owner password
+- Line 171: `'Kamlesh'` → default owner name
+- Line 180: `'KAMLESH'` → default brand
+- Line 181: `'VIP PANEL'` → default tagline
+- Line 182: `'@KAMLESHMODZZ'` → default Telegram
+- Line 183: `'KAMLESH LOADER'` → default mod name
+- Line 184: `'KAMLESH VIP • SAFE • FAST'` → default float text
+
+#### `web/index.html` (login/settings UI default text)
+- Line 100: `KAMLESHMODZZ` (2 jagah) → apna Telegram
+- Line 717: `KAMLESH` → apna brand
+- Line 721: `VIP PANEL` → apna tagline
+- Line 725: `@KAMLESHMODZZ` → apna Telegram
+- Line 729: `KAMLESH LOADER` → apna mod name
+
+#### `web/app.js` (frontend default)
+- Line 81: `Kamlesh`
+- Line 82: `KAMLESH`
+- Line 83: `VIP PANEL`
+- Line 84: `@KAMLESHMODZZ`
+- Line 85: `KAMLESH LOADER`
+- Line 86: `KAMLESH VIP • SAFE • FAST`
+
+#### Bot message me Telegram username
+`server/public/index.php` me `@KAMLESHMODZZ` search karke apna username daal do.
+
+---
+
+## 5) Agar manual database import karna ho (optional)
+
+Normal me zarurat nahi. App khud tables bana deta hai.
+
+Phir bhi manual karna ho:
+1. cPanel > **phpMyAdmin**
+2. Apna database select karo
+3. **Import** tab
+4. `server/src/schema_mysql.sql` select karke import karo
+
+---
+
+## 6) Common problem
+
+### Database connection error
+- `server/config.php` me DB_NAME / DB_USER / DB_PASS galat hai.
+- cPanel ka poora DB name/user use karo (prefix ke saath).
+- DB user ko database par ALL PRIVILEGES diya hai ya nahi check karo.
+
+### 404 / blank page
+- Document Root `server/public` par set nahi hai.
+- PHP version 8.1+ nahi hai.
+- `pdo_mysql` extension off hai.
 
 ### Login nahi ho raha
-- Pehli install ke baad owner DB me save ho jata hai. config me password badalne se purana DB user auto-change nahi hoga.
-- Naya install ke liye naya DB use karo, ya phpMyAdmin se `kvl_users` owner row reset karo.
+- Pehli install me jo owner create hua, wahi DB me save ho jata hai.
+- Config me password badalne se purana DB user auto change nahi hota.
+- Naya install test karna hai to naya DB use karo.
 
-### Bot kaam nahi kar raha
-- Save/Connect dobara karo
-- `APP_BASE_URL` sahi https URL ho
-- token/chat ID sahi ho
+### Bot reply nahi de raha
+- Bot Board me Save/Connect dobara karo.
+- `APP_BASE_URL` sahi domain ho.
+- Bot token aur owner chat ID sahi ho.
 
 ---
 
-## 7) Resell/Client ko dene se pehle
-- `server/config.php` me client ka DB/owner details daalo
-- default branding badlo
-- bot token/chat ID client ka lagao
-- `server/writable` writable rakho
+## 7) Client ko dene se pehle checklist
+
+- [ ] Client ka MySQL DB bana diya
+- [ ] `server/config.php` me client DB details dali
+- [ ] Owner username/password set kiya
+- [ ] `APP_BASE_URL` client domain set kiya
+- [ ] Brand/Telegram name change kiya
+- [ ] Bot token/chat ID client ka dala

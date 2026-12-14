@@ -1120,3 +1120,62 @@ textarea.input { resize: vertical; min-height: 90px; }
 @keyframes pop { from { opacity: 0; transform: scale(.94) translateY(8px); } to { opacity: 1; transform: scale(1) translateY(0); } }
 @keyframes toastIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes ring { 0%, 100% { box-shadow: 0 0 0 0 rgba(11, 99, 229, 0); } 30% { box-shadow: 0 0 0 6px rgba(11, 99, 229, .18); } 60% { box-shadow: 0 0 0 3px rgba(11, 99, 229, .10); } }
+
+/* ------------------------------ boot splash ------------------------------ */
+.boot-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: linear-gradient(180deg, #f8fbff 0%, #eef5ff 100%);
+}
+.boot-logo {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  font-size: 1.45rem;
+}
+.boot-name {
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: .16em;
+  color: #17365f;
+}
+.boot-spinner {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 3px solid #cfe0f8;
+  border-top-color: var(--brand, #0b63e5);
+  animation: bootspin .7s linear infinite;
+}
+@keyframes bootspin { to { transform: rotate(360deg); } }
+
+/* ------------------------------ password eye ------------------------------ */
+.pass-field { position: relative; }
+.pass-field .input { padding-right: 48px; }
+.pass-eye {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  border: 0;
+  background: transparent;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  color: #7c8aa5;
+  cursor: pointer;
+}
+.pass-eye:hover { background: #eef4fd; color: var(--brand); }
+.pass-eye .i { width: 19px; height: 19px; }
+
+/* ------------------------------ uppercase panel text ------------------------------ */
+body { text-transform: uppercase; }
+input, textarea, select { text-transform: none; }

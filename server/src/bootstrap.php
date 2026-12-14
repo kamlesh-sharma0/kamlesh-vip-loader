@@ -112,7 +112,7 @@ function kvl_seed(PDO $pdo): void
         'contact'      => '@KAMLESHMODZZ',
         'mod'          => 'KAMLESH LOADER',
         'floatText'    => 'KAMLESH VIP • SAFE • FAST',
-        'currency'     => 'PKR',
+        'currency'     => 'USD',
         'saldo'        => '0',
         'maint'        => '0',
         'floatOn'      => '1',
@@ -443,6 +443,10 @@ function kvl_state(array $user): array
     $appearance = json_decode($settings['appearance'] ?? KVL_DEFAULT_APPEARANCE, true);
     $announcement = json_decode($settings['announcement'] ?? KVL_DEFAULT_ANNOUNCEMENT, true);
 
+    $wallet = $isOwner
+        ? (int) $pdo->query("SELECT COALESCE(SUM(saldo), 0) FROM kvl_users WHERE role <> 'owner'")->fetchColumn()
+        : (int) $user['saldo'];
+
     return [
         'userName'     => $user['fullname'] !== '' ? (string) $user['fullname'] : ucfirst((string) $user['username']),
         'brand'        => $settings['brand'] ?? 'KAMLESH',
@@ -450,8 +454,8 @@ function kvl_state(array $user): array
         'contact'      => $settings['contact'] ?? '',
         'mod'          => $settings['mod'] ?? 'KAMLESH LOADER',
         'floatText'    => $settings['floatText'] ?? '',
-        'saldo'        => (int) ($settings['saldo'] ?? 0),
-        'currency'     => $settings['currency'] ?? 'PKR',
+        'saldo'        => $wallet,
+        'currency'     => $settings['currency'] ?? 'USD',
         'announcement' => is_array($announcement) ? $announcement : json_decode(KVL_DEFAULT_ANNOUNCEMENT, true),
         'maint'        => ($settings['maint'] ?? '0') === '1',
         'floatOn'      => ($settings['floatOn'] ?? '1') === '1',
@@ -500,9 +504,6 @@ function kvl_save_settings(array $state): void
         if (array_key_exists($key, $state)) {
             kvl_set_setting($key, kvl_str($state[$key], $key === 'contact' ? 80 : 60));
         }
-    }
-    if (array_key_exists('saldo', $state)) {
-        kvl_set_setting('saldo', (string) kvl_int($state['saldo'], 0, 0, PHP_INT_MAX));
     }
     foreach (['maint', 'floatOn', 'safe', 'bannerHidden'] as $key) {
         if (array_key_exists($key, $state)) {

@@ -84,7 +84,7 @@ const seedState = () => ({
   mod: "KAMLESH LOADER",
   floatText: "KAMLESH VIP • SAFE • FAST",
   saldo: 1845200,
-  currency: "PKR",
+  currency: "USD",
   announcement: {
     text: "⚡ New BGMI 3.2 keys live — instant delivery, 24×7 support.",
     style: "Info",
@@ -176,11 +176,31 @@ async function refreshFromServer() {
 
 function applyRole() {
   const isOwner = (state.role || "owner") === "owner";
-  const ownerOnly = ["owner", "pricing", "users", "referral", "settings"];
+  const ownerOnlyPages = ["owner", "pricing", "users", "referral"];
   $$("[data-page]").forEach(el => {
-    if (ownerOnly.includes(el.dataset.page)) el.classList.toggle("hidden", !isOwner);
+    if (ownerOnlyPages.includes(el.dataset.page)) el.classList.toggle("hidden", !isOwner);
   });
-  if (!isOwner && ownerOnly.includes(window.__currentPage)) go("dashboard");
+  $$(".owner-only").forEach(el => el.classList.toggle("hidden", !isOwner));
+  ["#addCreditsBtn", "#addCreditsBtn2"].forEach(sel => {
+    const el = $(sel);
+    if (el) el.classList.toggle("hidden", !isOwner);
+  });
+  if (!isOwner && ownerOnlyPages.includes(window.__currentPage)) go("dashboard");
+  const chip = $("#roleChip");
+  if (chip) {
+    chip.textContent = state.role === "owner" ? "OWNER" : state.role === "admin" ? "ADMIN" : "RESELLER";
+    chip.classList.toggle("hidden", !chip.textContent.trim());
+  }
+  renderBrandInputs();
+}
+
+function renderSecurity() {
+  const who = $("#securityUser");
+  if (who) who.textContent = "Signed in as @" + (state.username || "user");
+  const role = $("#securityRole");
+  if (role) {
+    role.textContent = state.role === "owner" ? "Owner" : state.role === "admin" ? "Admin" : "Reseller";
+  }
 }
 
 async function logout() {
@@ -191,7 +211,7 @@ async function logout() {
   toast("Logged out");
 }
 function money(n) {
-  return state.currency + " " + Number(n || 0).toLocaleString("en-US");
+  return "$" + Number(n || 0).toLocaleString("en-US");
 }
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -280,6 +300,10 @@ function applyBrand() {
   if (pb) pb.textContent = state.brand;
   const pt = $("#previewTag");
   if (pt) pt.textContent = state.tagline;
+  const bn = $("#bootName");
+  if (bn) bn.textContent = state.brand + " " + state.tagline;
+  const bt = $("#bootTag");
+  if (bt) bt.textContent = state.tagline;
 }
 
 function renderStats() {
@@ -341,7 +365,7 @@ function keyCard(k) {
 function renderRecent() {
   const box = $("#recentKeys");
   if (!state.keys.length) {
-    box.innerHTML = emptyState("key", "No keys yet", "Pehli key generate karo.");
+    box.innerHTML = emptyState("key", "No keys yet", "Generate your first key.");
     return;
   }
   box.innerHTML = state.keys.slice(0, 3).map(keyCard).join("");
@@ -357,7 +381,7 @@ function renderKeys() {
   const box = $("#keysList");
   box.innerHTML = list.length
     ? list.map(keyCard).join("")
-    : emptyState("search", "Koi key nahi mili", "Filter change karo ya nayi key generate karo.");
+    : emptyState("search", "No keys found", "Change the filter or generate a new key.");
   $$("#keyFilters .chip").forEach(ch => ch.classList.toggle("active", ch.dataset.filter === keyFilter));
 }
 
@@ -392,6 +416,7 @@ function rolePill(role) {
 }
 
 function renderUsers() {
+  const isOwner = (state.role || "owner") === "owner";
   const q = userSearch.trim().toLowerCase();
   const list = state.users.filter(u => !q || u.name.toLowerCase().includes(q) || u.role.toLowerCase().includes(q));
   const box = $("#usersList");
@@ -400,15 +425,16 @@ function renderUsers() {
       <div class="avatar-sm ${u.role === "Owner" ? "violet" : u.role === "Admin" ? "green" : ""}">${esc(u.name.slice(0, 2))}</div>
       <div class="row-main">
         <div class="nm">${esc(u.name)} ${u.role === "Owner" ? `<span class="pill pill-violet">${ic("crown", "i")} Owner</span>` : rolePill(u.role)}</div>
-        <div class="sub">${u.keys} keys · saldo ${u.saldo === "Unlimited" ? "Unlimited" : money(u.saldo)} · <span style="color:${u.status === "Banned" ? "var(--red)" : "var(--green)"};font-weight:700">${u.status}</span></div>
+        <div class="sub">${u.keys} keys · balance ${u.saldo === "Unlimited" ? "Unlimited" : money(u.saldo)} · <span style="color:${u.status === "Banned" ? "var(--red)" : "var(--green)"};font-weight:700">${u.status}</span></div>
       </div>
       <div class="row-side">
-        ${u.role !== "Owner" ? `<button class="btn btn-soft btn-sm" data-act="make-owner" data-id="${u.id}">${ic("crown")} Make Owner</button>` : ""}
-        <button class="icon-btn ${u.status === "Banned" ? "" : "danger"}" data-act="ban-user" data-id="${u.id}" title="${u.status === "Banned" ? "Unban" : "Ban"}">
+        ${isOwner && u.role !== "Owner" ? `<button class="btn btn-soft btn-sm" data-act="add-credits" data-id="${u.id}">${ic("plus")} Credits</button>` : ""}
+        ${isOwner && u.role !== "Owner" ? `<button class="btn btn-soft btn-sm" data-act="make-owner" data-id="${u.id}">${ic("crown")} Make Owner</button>` : ""}
+        ${isOwner ? `<button class="icon-btn ${u.status === "Banned" ? "" : "danger"}" data-act="ban-user" data-id="${u.id}" title="${u.status === "Banned" ? "Unban" : "Ban"}">
           ${ic(u.status === "Banned" ? "check" : "ban")}
-        </button>
+        </button>` : ""}
       </div>
-    </div>`).join("") : emptyState("users", "Koi user nahi mila", "Search clear karo.");
+    </div>`).join("") : emptyState("users", "No users found", "Clear the search.");
   $("#userCount").textContent = state.users.length;
 }
 
@@ -419,12 +445,12 @@ function renderRefs() {
       <div class="avatar-sm ${r.level === "Owner" ? "violet" : "green"}">${ic("gift")}</div>
       <div class="row-main">
         <div class="nm"><span class="referral-code">${esc(r.code)}</span> ${rolePill(r.level)}</div>
-        <div class="sub">Saldo ${money(r.saldo)} · ${r.days} days · ${r.used} use${r.used === 1 ? "" : "s"} · ${esc(r.created)}</div>
+        <div class="sub">Balance ${money(r.saldo)} · ${r.days} days · ${r.used} use${r.used === 1 ? "" : "s"} · ${esc(r.created)}</div>
       </div>
       <div class="row-side">
         <button class="icon-btn" data-act="copy-ref" data-id="${r.id}" title="Copy code">${ic("copy")}</button>
       </div>
-    </div>`).join("") : emptyState("gift", "Koi referral code nahi", "Left form se naya code banao.");
+    </div>`).join("") : emptyState("gift", "No referral codes", "Create a new code from the form.");
   $("#refCount").textContent = state.refs.length + " codes";
 }
 
@@ -448,13 +474,24 @@ function renderBrandInputs() {
   $("#setContact").value = state.contact;
   $("#setMod").value = state.mod;
   $("#setFloat").value = state.floatText;
-  $("#currencySel").value = state.currency;
+  if ($("#currencySel")) $("#currencySel").value = state.currency;
   syncAppearanceControls();
+  const isOwner = (state.role || "owner") === "owner";
   $("#heroSaldo").textContent = Number(state.saldo).toLocaleString("en-US");
   $("#hubSaldo").textContent = Number(state.saldo).toLocaleString("en-US");
-  $("#heroCurrency").textContent = state.currency;
-  $("#hubCurrency").textContent = state.currency;
+  $("#heroCurrency").textContent = "$";
+  $("#hubCurrency").textContent = "$";
   $("#sideSaldo").textContent = money(state.saldo);
+  const sideLabel = $("#sideSaldoLabel");
+  if (sideLabel) sideLabel.textContent = isOwner ? "TOTAL USER CREDITS" : "MY BALANCE";
+  const sideTag = $("#sideSaldoTag");
+  if (sideTag) sideTag.textContent = isOwner ? "Managed by owner" : "Contact owner to add credits";
+  const heroLabel = $("#heroLabel");
+  if (heroLabel) heroLabel.textContent = isOwner ? "TOTAL USER CREDITS" : "MY BALANCE";
+  const heroMeta = $("#heroMeta");
+  if (heroMeta) heroMeta.textContent = isOwner
+    ? "Combined balance of all users · add credits from Users"
+    : "Your wallet balance · contact the owner to add credits";
   $("#announceText").value = state.announcement.text;
   $("#announceStyle").value = state.announcement.style;
   $("#announceActive").value = state.announcement.active ? "1" : "0";
@@ -532,6 +569,7 @@ function closeSidebar() {
 function showShell(name) {
   if (name) state.userName = name;
   applyBrand();
+  $("#bootScreen").classList.add("hidden");
   $("#authScreen").classList.add("hidden");
   $("#shell").classList.remove("hidden");
   renderAll();
@@ -539,6 +577,7 @@ function showShell(name) {
   go("dashboard");
 }
 function showAuth() {
+  $("#bootScreen").classList.add("hidden");
   $("#shell").classList.add("hidden");
   $("#authScreen").classList.remove("hidden");
   window.scrollTo(0, 0);
@@ -611,7 +650,7 @@ async function copyKey(id) {
   const k = state.keys.find(x => x.id === id);
   if (!k) return;
   const ok = await copyText(k.code);
-  toast(ok ? "Key copied to clipboard" : "Copy failed — manually copy karo", ok ? "ok" : "err");
+  toast(ok ? "Key copied to clipboard" : "Copy failed — copy it manually", ok ? "ok" : "err");
 }
 function downloadText(filename, text) {
   const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
@@ -631,7 +670,7 @@ function successModal(keys, plan, devices) {
     <div class="modal-body" style="padding-top:22px">
       <div class="success-ico">${ic("check")}</div>
       <div class="modal-title center">Successfully Generated!</div>
-      <div class="modal-sub center">Keys ready hain — copy karke share kar do.</div>
+      <div class="modal-sub center">Keys are ready — copy and share them.</div>
       <div class="meta-grid">
         <div class="meta-box"><span>Number of keys</span><b>${keys.length}</b></div>
         <div class="meta-box"><span>Admin username</span><b>${esc(state.userName)}</b></div>
@@ -639,7 +678,7 @@ function successModal(keys, plan, devices) {
         <div class="meta-box"><span>Available for</span><b>${devices} Device${devices > 1 ? "s" : ""}</b></div>
       </div>
       <div class="key-reveal">${codes.split("\n").map(esc).join("<br>")}</div>
-      <div class="note-strip">${ic("clock")}<span>Duration starts when the key is first used. Har key apne ${devices} device${devices > 1 ? "s" : ""} par lock hogi.</span></div>
+      <div class="note-strip">${ic("clock")}<span>Duration starts when the key is first used. Each key locks to ${devices} device${devices > 1 ? "s" : ""}.</span></div>
     </div>
     <div class="modal-foot">
       <button class="btn btn-ghost" id="dlKeys">${ic("download")} Download</button>
@@ -667,7 +706,7 @@ function extendModal(id) {
         <span>Validity to add (hours)</span>
         <input class="input" id="extHours" type="number" min="1" max="720" value="24">
       </label>
-      <div class="note-strip" style="margin-top:12px">${ic("clock")}<span>Extend hone ke baad key dobara active ho jayegi.</span></div>
+      <div class="note-strip" style="margin-top:12px">${ic("clock")}<span>The key becomes active again after extending.</span></div>
     </div>
     <div class="modal-foot">
       <button class="btn btn-ghost" data-close>Cancel</button>
@@ -678,29 +717,55 @@ function extendModal(id) {
     k.status = "active";
     closeModal();
     save(); renderAll();
-    toast(`Key ${hours}h extend ho gayi`);
+    toast(`Key extended by ${hours}h`);
   });
 }
 
-function creditsModal() {
+function creditsModal(userId) {
+  if ((state.role || "owner") !== "owner") {
+    toast("Owner access required", "err");
+    return;
+  }
+  const targets = state.users.filter(u => u.role !== "Owner");
+  if (!targets.length) {
+    toast("Create a user first", "err");
+    return;
+  }
+  const selected = targets.some(u => u.id === userId) ? userId : targets[0].id;
+  const options = targets.map(u => `<option value="${u.id}" ${u.id === selected ? "selected" : ""}>${esc(u.name)} — ${money(u.saldo)}</option>`).join("");
   openModal(`
     ${modalHead("Add Credits", "wallet", "green")}
     <div class="modal-body">
-      <p class="modal-note">Owner wallet me credits add karo. Demo me ye instant hai.</p>
+      <p class="modal-note">Add credits to a user's wallet. The user can spend them on key generation.</p>
       <label class="field" style="margin-top:13px">
-        <span>Amount (${state.currency})</span>
-        <input class="input" id="creditAmt" type="number" min="1" value="5000">
+        <span>User</span>
+        <select class="select" id="creditUser">${options}</select>
+      </label>
+      <label class="field" style="margin-top:10px">
+        <span>Amount (USD)</span>
+        <input class="input" id="creditAmt" type="number" min="1" value="100">
       </label>
     </div>
     <div class="modal-foot">
       <button class="btn btn-ghost" data-close>Cancel</button>
       <button class="btn" id="doCredit">${ic("plus")} Add Credits</button>
     </div>`);
-  $("#doCredit").addEventListener("click", () => {
-    const amt = Math.max(1, parseInt($("#creditAmt").value || "0", 10));
-    state.saldo += amt;
-    save(); renderAll(); closeModal();
-    toast(money(amt) + " credits added");
+  $("#doCredit").addEventListener("click", async () => {
+    const uid = Number($("#creditUser").value);
+    const amt = Math.max(0, parseInt($("#creditAmt").value || "0", 10));
+    const user = state.users.find(x => x.id === uid);
+    if (!user || amt <= 0) { toast("Enter a valid amount", "err"); return; }
+    const btn = $("#doCredit");
+    btn.disabled = true;
+    try {
+      await api(`/users/${uid}/credits`, { method: "POST", body: { amount: amt } });
+      closeModal();
+      await refreshFromServer();
+      toast(money(amt) + " added to " + user.name);
+    } catch (err) {
+      toast(err.message, "err");
+      btn.disabled = false;
+    }
   });
 }
 
@@ -710,13 +775,13 @@ function addUserModal() {
     <div class="modal-body">
       <div class="form-grid">
         <label class="field span-2"><span>Username</span><input class="input" id="nuName" placeholder="e.g. rahul02"></label>
-        <label class="field span-2"><span>Password</span><input class="input" id="nuPass" type="text" placeholder="kam se kam 6 characters"></label>
+        <label class="field span-2"><span>Password</span><input class="input" id="nuPass" type="text" placeholder="At least 6 characters"></label>
         <label class="field"><span>Role</span>
           <select class="select" id="nuRole"><option>Reseller</option><option>Admin</option><option>Owner</option></select>
         </label>
-        <label class="field"><span>Starting saldo</span><input class="input" id="nuSaldo" type="number" min="0" value="0"></label>
+        <label class="field"><span>Starting balance</span><input class="input" id="nuSaldo" type="number" min="0" value="0"></label>
       </div>
-      <p class="modal-note" style="margin-top:12px">User ko yehi username/password se login karna hoga. Password abhi note kar lo.</p>
+      <p class="modal-note" style="margin-top:12px">The user must log in with this username and password. Note the password now.</p>
     </div>
     <div class="modal-foot">
       <button class="btn btn-ghost" data-close>Cancel</button>
@@ -726,7 +791,7 @@ function addUserModal() {
     const name = $("#nuName").value.trim();
     const password = $("#nuPass").value;
     if (!/^[a-zA-Z0-9_]{4,25}$/.test(name)) { toast("Username 4-25 characters, letters/numbers/_", "err"); return; }
-    if (password.length < 6) { toast("Password kam se kam 6 characters", "err"); return; }
+    if (password.length < 6) { toast("Password must be at least 6 characters", "err"); return; }
     if (state.users.some(u => u.name.toLowerCase() === name.toLowerCase())) { toast("Username already exists", "err"); return; }
     const btn = $("#doUser");
     btn.disabled = true;
@@ -742,7 +807,7 @@ function addUserModal() {
       });
       state.users.unshift(data.user);
       save(); renderAll(); closeModal();
-      toast("User created — password yaad rakhna");
+      toast("User created — remember the password");
     } catch (err) {
       toast(err.message, "err");
     } finally {
@@ -755,7 +820,7 @@ function batchExtendModal() {
   openModal(`
     ${modalHead("Batch Extend Keys", "clock", "green")}
     <div class="modal-body">
-      <p class="modal-note">Saari unused + active keys me chosen hours add honge.</p>
+      <p class="modal-note">The chosen hours will be added to all unused and active keys.</p>
       <label class="field" style="margin-top:13px">
         <span>Hours to add</span>
         <input class="input" id="batchHours" type="number" min="1" value="24">
@@ -780,7 +845,7 @@ function batchExtendModal() {
 function generateKeys(e) {
   e.preventDefault();
   const plan = state.plans.find(p => String(p.id) === $("#genDuration").value);
-  if (!plan) { toast("Duration select karo", "err"); return; }
+  if (!plan) { toast("Select a duration", "err"); return; }
   const game = $("#genGame").value;
   const devices = Math.max(1, Math.min(10, parseInt($("#genDevices").value || "1", 10)));
   const count = Math.max(1, Math.min(50, parseInt($("#genCount").value || "1", 10)));
@@ -818,21 +883,21 @@ function exportCsv() {
 
 function handleAction(action) {
   if (action === "purge-expired") {
-    confirmDialog("Purge expired keys?", "Saari expired keys permanently delete ho jayengi.", "Purge Now", () => {
+    confirmDialog("Purge expired keys?", "All expired keys will be permanently deleted.", "Purge Now", () => {
       const n = state.keys.filter(k => k.status === "expired").length;
       state.keys = state.keys.filter(k => k.status !== "expired");
       save(); renderAll(); toast(`${n} expired keys purged`);
     });
   }
   if (action === "purge-unused") {
-    confirmDialog("Purge unused keys?", "Jo keys kabhi use nahi hui, wo delete ho jayengi.", "Purge Now", () => {
+    confirmDialog("Purge unused keys?", "Keys that were never used will be deleted.", "Purge Now", () => {
       const n = state.keys.filter(k => k.status === "unused").length;
       state.keys = state.keys.filter(k => k.status !== "unused");
       save(); renderAll(); toast(`${n} unused keys purged`);
     });
   }
   if (action === "reset-devices") {
-    confirmDialog("Reset all devices?", "Har key ke registered devices 0 ho jayenge.", "Reset Devices", () => {
+    confirmDialog("Reset all devices?", "Registered devices on every key will be reset to 0.", "Reset Devices", () => {
       state.keys.forEach(k => k.devices = 0);
       save(); renderAll(); toast("All devices reset");
     });
@@ -848,14 +913,14 @@ function handleAction(action) {
   }
   if (action === "export") exportCsv();
   if (action === "delete-all-keys") {
-    confirmDialog("Reset all keys?", "Saari keys delete ho jayengi. Ye undo nahi hoga.", "Delete All", () => {
+    confirmDialog("Reset all keys?", "All keys will be deleted. This cannot be undone.", "Delete All", () => {
       state.keys = [];
       save(); renderAll(); toast("All keys deleted");
     });
   }
   if (action === "reset-demo") {
     refreshFromServer()
-      .then(() => toast("Server se fresh data load ho gaya"))
+      .then(() => toast("Fresh data loaded from server"))
       .catch(err => toast(err.message, "err"));
   }
 }
@@ -866,7 +931,7 @@ function handleKeyAction(act, id) {
   if (act === "delete-key") {
     const k = state.keys.find(x => x.id === id);
     if (!k) return;
-    confirmDialog("Delete key?", `${esc(k.code)} permanently delete ho jayegi.`, "Delete", () => {
+    confirmDialog("Delete key?", `${esc(k.code)} will be permanently deleted.`, "Delete", () => {
       state.keys = state.keys.filter(x => x.id !== id);
       save(); renderAll(); toast("Key deleted");
     });
@@ -876,6 +941,10 @@ function handleKeyAction(act, id) {
 function handleUserAction(act, id) {
   const u = state.users.find(x => x.id === id);
   if (!u) return;
+  if (act === "add-credits") {
+    creditsModal(id);
+    return;
+  }
   if (act === "ban-user") {
     const nextStatus = u.status === "Banned" ? 1 : 0;
     api(`/users/${id}`, { method: "PATCH", body: { status: nextStatus } })
@@ -887,7 +956,7 @@ function handleUserAction(act, id) {
       .catch(err => toast(err.message, "err"));
   }
   if (act === "make-owner") {
-    confirmDialog("Make owner?", `${u.name} ko full owner access mil jayega.`, "Make Owner", () => {
+    confirmDialog("Make owner?", `${u.name} will get full owner access.`, "Make Owner", () => {
       api(`/users/${id}`, { method: "PATCH", body: { role: "Owner" } })
         .then(data => {
           u.role = data.user.role;
@@ -905,6 +974,18 @@ document.addEventListener("click", (e) => {
   if (closeBtn) { closeModal(); return; }
   if (e.target.matches("[data-overlay]")) { closeModal(); return; }
 
+  if (e.target.closest("#togglePass")) {
+    const pw = $("#loginPassword");
+    const btn = $("#togglePass");
+    if (pw && btn) {
+      const show = pw.type === "password";
+      pw.type = show ? "text" : "password";
+      btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      btn.innerHTML = `<svg class="i"><use href="#i-${show ? "eye-off" : "eye"}"/></svg>`;
+    }
+    return;
+  }
+
   const authTab = e.target.closest("[data-auth-tab]");
   if (authTab) {
     const tab = authTab.dataset.authTab;
@@ -912,7 +993,7 @@ document.addEventListener("click", (e) => {
     $("#loginForm").classList.toggle("hidden", tab !== "login");
     $("#signupForm").classList.toggle("hidden", tab !== "signup");
     $("#authTitle").textContent = tab === "login" ? "Welcome back" : "Create account";
-    $("#authSub").textContent = tab === "login" ? "Sign in to manage your licence panel." : "Naya account banao aur panel join karo.";
+    $("#authSub").textContent = tab === "login" ? "Sign in to manage your licence panel." : "Create an account and join the panel.";
     return;
   }
 
@@ -953,7 +1034,7 @@ document.addEventListener("click", (e) => {
   }
 
   if (e.target.closest("#previewBtn")) {
-    toast("Live preview — settings apply ho gayi hain");
+    toast("Live preview — settings applied");
     return;
   }
 
@@ -968,15 +1049,15 @@ document.addEventListener("click", (e) => {
     const act = keyBtn.dataset.act;
     const id = Number(keyBtn.dataset.id);
     if (["copy-key", "extend-key", "delete-key"].includes(act)) handleKeyAction(act, id);
-    else if (["ban-user", "make-owner"].includes(act)) handleUserAction(act, id);
+    else if (["ban-user", "make-owner", "add-credits"].includes(act)) handleUserAction(act, id);
     else if (act === "copy-ref") {
       const r = state.refs.find(x => x.id === id);
       if (r) copyText(r.code).then(ok => toast(ok ? "Referral code copied" : "Copy failed", ok ? "ok" : "err"));
     }
     else if (act === "del-plan") {
-      if (state.plans.length <= 1) { toast("Kam se kam ek plan chahiye", "err"); return; }
+      if (state.plans.length <= 1) { toast("At least one plan is required", "err"); return; }
       const p = state.plans.find(x => x.id === id);
-      confirmDialog("Remove plan?", `${p ? esc(p.label) : "Plan"} pricing se hat jayega.`, "Remove", () => {
+      confirmDialog("Remove plan?", `${p ? esc(p.label) : "Plan"} will be removed from pricing.`, "Remove", () => {
         state.plans = state.plans.filter(x => x.id !== id);
         save(); renderAll(); toast("Plan removed");
       });
@@ -1004,7 +1085,7 @@ document.addEventListener("click", (e) => {
   if (e.target.closest("#addUserBtn")) { addUserModal(); return; }
   if (e.target.closest("#addPlanBtn")) {
     state.plans.push({ id: Date.now(), hours: 24, label: "New Plan", tag: "", per: 100 });
-    save(); renderPricing(); toast("Plan added — details edit karo");
+    save(); renderPricing(); toast("Plan added — edit the details");
     return;
   }
   if (e.target.closest("#savePricingBtn")) { savePricing(); return; }
@@ -1019,10 +1100,6 @@ document.addEventListener("click", (e) => {
 });
 
 document.addEventListener("input", (e) => {
-  if (e.target.id === "showLoginPass") {
-    const pw = $("#loginPassword");
-    if (pw) pw.type = e.target.checked ? "text" : "password";
-  }
   if (e.target.id === "genDevices" || e.target.id === "genCount" || e.target.id === "genDuration") updatePrice();
   if (e.target.id === "keySearch") { keySearch = e.target.value; renderKeys(); }
   if (e.target.id === "userSearch") { userSearch = e.target.value; renderUsers(); }
@@ -1130,8 +1207,8 @@ $("#passwordForm").addEventListener("submit", async (e) => {
   const current = $("#pwCurrent").value;
   const next = $("#pwNew").value;
   const confirm = $("#pwConfirm").value;
-  if (next.length < 6) { toast("Naya password kam se kam 6 characters ka ho", "err"); return; }
-  if (next !== confirm) { toast("Confirm password match nahi kar raha", "err"); return; }
+  if (next.length < 6) { toast("New password must be at least 6 characters", "err"); return; }
+  if (next !== confirm) { toast("Passwords do not match", "err"); return; }
   const btn = e.target.querySelector('button[type="submit"]');
   if (btn) btn.disabled = true;
   try {
@@ -1139,7 +1216,7 @@ $("#passwordForm").addEventListener("submit", async (e) => {
     authToken = data.token;
     try { localStorage.setItem(TOKEN_KEY, authToken); } catch (err) { /* private mode */ }
     e.target.reset();
-    toast("Password update ho gaya — naya password yaad rakho");
+    toast("Password updated — remember the new password");
   } catch (err) {
     toast(err.message, "err");
   } finally {
@@ -1191,7 +1268,7 @@ function savePricing() {
 /* ------------------------------ boot ------------------------------ */
 (function init() {
   const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", year: "numeric" });
-  $("#todayLine").textContent = today + " · Aaj ka overview — keys, users aur system sab ek jagah.";
+  $("#todayLine").textContent = today + " · Today's overview — keys, users and system status in one place.";
   applyBrand();
   renderDurationSelect();
   updatePrice();

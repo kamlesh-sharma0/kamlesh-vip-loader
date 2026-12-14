@@ -45,12 +45,20 @@
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h6"/></symbol>
   <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 6.2A10.9 10.9 0 0 1 12 6c6.5 0 10 6 10 6a17.6 17.6 0 0 1-3.4 3.9"/><path d="M6.4 6.5C3.6 8.3 2 12 2 12s3.5 6 10 6a11 11 0 0 0 4.2-.8"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
 </svg>
 
 <!-- ============================================================
      AUTH
      ============================================================ -->
-<div id="authScreen" class="auth-screen">
+<div id="bootScreen" class="boot-screen">
+  <span class="logo boot-logo" id="bootLogo">K</span>
+  <div class="boot-name" id="bootName">KAMLESH VIP PANEL</div>
+  <span class="boot-spinner" aria-hidden="true"></span>
+</div>
+
+<div id="authScreen" class="auth-screen hidden">
   <div class="auth-bg"></div>
   <div class="auth-card">
     <div class="auth-brand">
@@ -76,26 +84,31 @@
       </label>
       <label class="field">
         <span>Password</span>
-        <input class="input" type="password" id="loginPassword" name="password" placeholder="apna password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required>
+        <div class="pass-field">
+          <input class="input" type="password" id="loginPassword" name="password" placeholder="Enter your password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required>
+          <button type="button" class="pass-eye" id="togglePass" aria-label="Show password">
+            <svg class="i"><use href="#i-eye"/></svg>
+          </button>
+        </div>
       </label>
       <div class="auth-row">
-        <label class="check"><input type="checkbox" id="showLoginPass"> Show password</label>
-        <span class="link" data-toast="Password bhool gaye? Owner se reset karwao.">Forgot password?</span>
+        <span class="small muted">Password is case-sensitive.</span>
+        <span class="link" data-toast="Forgot your password? Ask the owner to reset it.">Forgot password?</span>
       </div>
       <button class="btn btn-block" type="submit">
         <svg class="i"><use href="#i-logout"/></svg> Sign In
       </button>
-      <div class="auth-note">Username: <b>kamlesh</b> (sab lowercase). Password case-sensitive hai — exact daalo. Naya account owner ke referral code se banta hai.</div>
+      <div class="auth-note">Username: <b>kamlesh</b> (lowercase). Password is case-sensitive. New accounts require an owner referral code.</div>
     </form>
 
     <form class="auth-form hidden" id="signupForm">
       <label class="field">
         <span>Username</span>
-        <input class="input" name="username" placeholder="apna username" required>
+        <input class="input" name="username" placeholder="Your username" required>
       </label>
       <label class="field">
         <span>Email</span>
-        <input class="input" type="email" name="email" placeholder="you@example.com" required>
+        <input class="input" type="email" name="email" placeholder="Your email address" required>
       </label>
       <label class="field">
         <span>Password</span>
@@ -103,12 +116,12 @@
       </label>
       <label class="field">
         <span>Referral code</span>
-        <input class="input" name="referral" placeholder="owner se lo, e.g. KAMLESH10" required>
+        <input class="input" name="referral" placeholder="Get it from the owner, e.g. KAMLESH10" required>
       </label>
       <button class="btn btn-block" type="submit">
         <svg class="i"><use href="#i-spark"/></svg> Create Account
       </button>
-      <div class="auth-note">Invitation only — owner ka valid referral code chahiye. Account real database me banega.</div>
+      <div class="auth-note">Invitation only — a valid owner referral code is required.</div>
     </form>
 
     <div class="auth-foot">© 2026 KAMLESH VIP PANEL · All rights reserved</div>
@@ -131,7 +144,7 @@
       </span>
     </a>
     <div class="topbar-right">
-      <span class="role-chip">OWNER</span>
+      <span class="role-chip" id="roleChip">OWNER</span>
       <button class="icon-btn" id="bellBtn" aria-label="Notifications">
         <svg class="i"><use href="#i-bell"/></svg>
         <span class="dot"></span>
@@ -143,9 +156,9 @@
   <div class="app-body">
     <aside class="sidebar" id="sidebar">
       <div class="saldo-mini">
-        <div class="lbl">SYSTEM SALDO</div>
-        <div class="amt" id="sideSaldo">PKR 1,845,200</div>
-        <div class="tag">Owner credits · instant keys</div>
+        <div class="lbl" id="sideSaldoLabel">TOTAL CREDITS</div>
+        <div class="amt" id="sideSaldo">$1,845,200</div>
+        <div class="tag" id="sideSaldoTag">Managed by owner</div>
       </div>
 
       <div class="nav-section">PANEL</div>
@@ -162,7 +175,7 @@
       <button class="nav-link" data-page="settings"><svg class="i"><use href="#i-gear"/></svg> Settings</button>
       <button class="nav-link" id="logoutBtn"><svg class="i"><use href="#i-logout"/></svg> Logout</button>
 
-      <div class="side-foot"><b>KAMLESH VIP PANEL</b><br>v2.0 · Live backend<br>Render + Neon DB</div>
+      <div class="side-foot"><b>KAMLESH VIP PANEL</b><br>V2.0 · LIVE</div>
     </aside>
     <div class="scrim" id="scrim"></div>
 
@@ -173,7 +186,7 @@
         <div class="page-head">
           <div>
             <h1>Welcome back, <span id="userName">Kamlesh</span> <span aria-hidden="true">👋</span></h1>
-            <p class="sub" id="todayLine">Aaj ka overview — keys, users aur system sab ek jagah.</p>
+            <p class="sub" id="todayLine">Today's overview — keys, users and system status in one place.</p>
           </div>
           <div class="head-actions">
             <span class="pill pill-green"><span class="dot"></span> All systems online</span>
@@ -183,9 +196,9 @@
 
         <div class="hero">
           <div class="hero-main">
-            <div class="hero-label">SYSTEM SALDO (CREDITS)</div>
-            <div class="hero-amount"><small id="heroCurrency">PKR</small><span id="heroSaldo">1,845,200</span></div>
-            <div class="hero-meta">Owner wallet · key generation enabled · auto renewal off</div>
+            <div class="hero-label" id="heroLabel">TOTAL USER CREDITS</div>
+            <div class="hero-amount"><small id="heroCurrency">USD</small><span id="heroSaldo">1,845,200</span></div>
+            <div class="hero-meta" id="heroMeta">Combined balance of all users · add credits from Users</div>
           </div>
           <div class="hero-side">
             <div><span>Keys today</span><strong>32</strong></div>
@@ -212,7 +225,7 @@
                 <span class="icon-tile"><svg class="i"><use href="#i-key"/></svg></span>
                 <div>
                   Generate Keys
-                  <div class="card-sub">Key turant banegi aur copy ke liye ready hogi.</div>
+                  <div class="card-sub">Keys are generated instantly and ready to copy.</div>
                 </div>
               </div>
               <span class="pill pill-blue"><svg class="i" style="width:12px;height:12px"><use href="#i-spark"/></svg> Instant</span>
@@ -243,7 +256,7 @@
                   <div class="pl">Estimated cost</div>
                   <div class="per" id="genBreakdown">1 device × 1 key</div>
                 </div>
-                <div class="pv" id="genPrice">PKR 80</div>
+                <div class="pv" id="genPrice">$80</div>
               </div>
               <button class="btn btn-block span-2" type="submit">
                 <svg class="i"><use href="#i-plus"/></svg> Generate Keys
@@ -263,7 +276,7 @@
           </section>
         </div>
 
-        <div class="footer-note">© 2026 <b>KAMLESH VIP PANEL</b> · Live panel · real accounts & keys</div>
+        <div class="footer-note">© 2026 <b>KAMLESH VIP PANEL</b> · LIVE PANEL · REAL ACCOUNTS & KEYS</div>
       </section>
 
       <!-- ================= KEYS ================= -->
@@ -271,7 +284,7 @@
         <div class="page-head">
           <div>
             <h1>Keys</h1>
-            <p class="sub">Saari licences yahan manage karo — copy, extend ya delete.</p>
+            <p class="sub">Manage all licences here — copy, extend or delete.</p>
           </div>
           <div class="head-actions">
             <button class="btn btn-soft btn-sm" id="exportCsvBtn"><svg class="i"><use href="#i-download"/></svg> Export CSV</button>
@@ -295,7 +308,7 @@
           <div class="key-list" id="keysList"></div>
         </section>
 
-        <div class="footer-note">Keys single-device lock ke saath aati hain · duration pehli use par start hota hai</div>
+        <div class="footer-note">Keys support device locking · duration starts on first use</div>
       </section>
 
       <!-- ================= OWNER HUB ================= -->
@@ -303,7 +316,7 @@
         <div class="page-head">
           <div>
             <h1>Owner Control Hub</h1>
-            <p class="sub">Power actions, announcement aur branding — sab yahan se.</p>
+            <p class="sub">Power actions, announcements and branding — all in one place.</p>
           </div>
           <div class="head-actions">
             <span class="pill pill-violet"><svg class="i" style="width:12px;height:12px"><use href="#i-crown"/></svg> OWNER</span>
@@ -313,9 +326,9 @@
 
         <div class="hero">
           <div class="hero-main">
-            <div class="hero-label">SYSTEM SALDO (CREDITS)</div>
-            <div class="hero-amount"><small id="hubCurrency">PKR</small><span id="hubSaldo">1,845,200</span></div>
-            <div class="hero-meta">Total credits available for owner actions</div>
+            <div class="hero-label">TOTAL USER CREDITS</div>
+            <div class="hero-amount"><small id="hubCurrency">USD</small><span id="hubSaldo">1,845,200</span></div>
+            <div class="hero-meta">Combined balance of all users</div>
           </div>
           <div class="hero-side">
             <div><span>Device resets</span><strong>32</strong></div>
@@ -329,33 +342,33 @@
           <div class="card-head">
             <div class="card-title">
               <span class="icon-tile amber"><svg class="i"><use href="#i-spark"/></svg></span>
-              <div>Quick Owner Power Actions <div class="card-sub">One-click maintenance tools — confirm ke saath.</div></div>
+              <div>Quick Owner Power Actions <div class="card-sub">One-click maintenance tools with confirmation.</div></div>
             </div>
           </div>
           <div class="action-grid">
             <button class="action-tile" data-action="purge-expired">
               <span class="icon-tile red"><svg class="i"><use href="#i-trash"/></svg></span>
-              <span>Purge Expired Keys<small>Saari expired licences hatao</small></span>
+              <span>Purge Expired Keys<small>Remove all expired licences</small></span>
             </button>
             <button class="action-tile" data-action="purge-unused">
               <span class="icon-tile amber"><svg class="i"><use href="#i-refresh"/></svg></span>
-              <span>Purge Unused Keys<small>Kabhi use na hui keys clean karo</small></span>
+              <span>Purge Unused Keys<small>Remove keys that were never used</small></span>
             </button>
             <button class="action-tile" data-action="reset-devices">
               <span class="icon-tile violet"><svg class="i"><use href="#i-device"/></svg></span>
-              <span>Reset All Devices<small>Har key ke devices reset karo</small></span>
+              <span>Reset All Devices<small>Reset devices on every key</small></span>
             </button>
             <button class="action-tile" data-action="batch-extend">
               <span class="icon-tile green"><svg class="i"><use href="#i-clock"/></svg></span>
-              <span>Batch Extend Keys<small>Sab active keys extend karo</small></span>
+              <span>Batch Extend Keys<small>Extend all active keys</small></span>
             </button>
             <button class="action-tile" data-action="broadcast">
               <span class="icon-tile"><svg class="i"><use href="#i-mega"/></svg></span>
-              <span>Global Broadcast<small>Sab users ko notice bhejo</small></span>
+              <span>Global Broadcast<small>Send a notice to all users</small></span>
             </button>
             <button class="action-tile" data-action="export">
               <span class="icon-tile"><svg class="i"><use href="#i-download"/></svg></span>
-              <span>Export All Keys<small>CSV file download karo</small></span>
+              <span>Export All Keys<small>Download CSV file</small></span>
             </button>
           </div>
         </section>
@@ -400,7 +413,7 @@
             <div class="card-head">
               <div class="card-title">
                 <span class="icon-tile violet"><svg class="i"><use href="#i-edit"/></svg></span>
-                <div>Header Brand <div class="card-sub">Panel ka naam aur tagline</div></div>
+                <div>Header Brand <div class="card-sub">Panel name and tagline</div></div>
               </div>
             </div>
             <form id="brandForm" class="stack">
@@ -414,7 +427,7 @@
               </label>
               <div class="note-strip">
                 <svg class="i"><use href="#i-shield"/></svg>
-                <span>Brand name change hone par topbar aur login page dono update honge.</span>
+                <span>Changing the brand name updates the topbar and login page for every user.</span>
               </div>
               <button class="btn btn-block" type="submit"><svg class="i"><use href="#i-check"/></svg> Update Brand Name</button>
             </form>
@@ -425,16 +438,16 @@
           <div class="card-head">
             <div class="card-title">
               <span class="icon-tile red"><svg class="i"><use href="#i-alert"/></svg></span>
-              <div>Danger Zone <div class="card-sub">Ye actions undo nahi honge — dhyan se.</div></div>
+              <div>Danger Zone <div class="card-sub">These actions cannot be undone.</div></div>
             </div>
           </div>
           <div class="action-grid">
-            <button class="action-tile danger" data-action="delete-all-keys"><span class="icon-tile red"><svg class="i"><use href="#i-trash"/></svg></span><span>Reset All Keys<small>Saari keys delete karo</small></span></button>
-            <button class="action-tile danger" data-action="reset-demo"><span class="icon-tile red"><svg class="i"><use href="#i-refresh"/></svg></span><span>Reload From Server<small>Fresh DB data load karo</small></span></button>
+            <button class="action-tile danger" data-action="delete-all-keys"><span class="icon-tile red"><svg class="i"><use href="#i-trash"/></svg></span><span>Reset All Keys<small>Delete all keys</small></span></button>
+            <button class="action-tile danger" data-action="reset-demo"><span class="icon-tile red"><svg class="i"><use href="#i-refresh"/></svg></span><span>Reload From Server<small>Load fresh data from the server</small></span></button>
           </div>
         </section>
 
-        <div class="footer-note">Owner actions audit log me record hoti hain (backend phase me)</div>
+        <div class="footer-note">Owner actions are recorded in the audit log.</div>
       </section>
 
       <!-- ================= PRICING ================= -->
@@ -442,12 +455,10 @@
         <div class="page-head">
           <div>
             <h1>Key Pricing Manager</h1>
-            <p class="sub">Duration plans, per-device price aur tags yahan set karo.</p>
+            <p class="sub">Set duration plans, per-device prices and tags here.</p>
           </div>
           <div class="head-actions">
             <select class="select" id="currencySel" style="min-width:110px;min-height:38px;padding:8px 30px 8px 10px;font-size:0.781rem">
-              <option>PKR</option>
-              <option>INR</option>
               <option>USD</option>
             </select>
             <button class="btn btn-sm" id="savePricingBtn"><svg class="i"><use href="#i-check"/></svg> Save</button>
@@ -457,7 +468,7 @@
         <section class="card">
           <div class="plan-head-note">
             <svg class="i" style="width:15px;height:15px;color:#0b63e5"><use href="#i-spark"/></svg>
-            <span>1 day = 24h · 7 days = 168h · 30 days = 720h · 90 days = 2160h. Price per device hai — total = per-device × devices.</span>
+            <span>1 day = 24h · 7 days = 168h · 30 days = 720h · 90 days = 2160h. Price is per device — total = per-device × devices.</span>
           </div>
           <div class="plan-row head">
             <div>Duration / title</div>
@@ -473,7 +484,7 @@
           </div>
         </section>
 
-        <div class="footer-note">Pricing change hone ke baad generate form aur owner hub dono update honge</div>
+        <div class="footer-note">Pricing changes update the generate form and owner hub instantly.</div>
       </section>
 
       <!-- ================= USERS ================= -->
@@ -481,7 +492,7 @@
         <div class="page-head">
           <div>
             <h1>Manage Users</h1>
-            <p class="sub">Owner, admin aur reseller accounts ek jagah.</p>
+            <p class="sub">Owner, admin and reseller accounts in one place.</p>
           </div>
           <div class="head-actions">
             <button class="btn btn-sm" id="addUserBtn"><svg class="i"><use href="#i-plus"/></svg> Add User</button>
@@ -499,7 +510,7 @@
           <div class="row-list" id="usersList"></div>
         </section>
 
-        <div class="footer-note">Owner kisi bhi user ko owner bana sakta hai · <b>MAKE OWNER</b> button row me hai</div>
+        <div class="footer-note">Owner can promote any user · use the <b>MAKE OWNER</b> button in each row</div>
       </section>
 
       <!-- ================= REFERRAL ================= -->
@@ -507,7 +518,7 @@
         <div class="page-head">
           <div>
             <h1>Referral Codes</h1>
-            <p class="sub">Single-use codes banao — saldo, validity aur level ke saath.</p>
+            <p class="sub">Create single-use codes with balance, validity and level.</p>
           </div>
           <div class="head-actions">
             <span class="pill pill-violet"><svg class="i" style="width:12px;height:12px"><use href="#i-gift"/></svg> Owner access</span>
@@ -519,13 +530,13 @@
             <div class="card-head">
               <div class="card-title">
                 <span class="icon-tile green"><svg class="i"><use href="#i-plus"/></svg></span>
-                <div>Create Referral <div class="card-sub">Naya account is code se register hoga</div></div>
+                <div>Create Referral <div class="card-sub">New accounts register with this code</div></div>
               </div>
             </div>
             <form id="refForm" class="stack">
               <div class="form-grid">
                 <label class="field">
-                  <span>Saldo (PKR)</span>
+                  <span>Balance (USD)</span>
                   <input class="input" id="refSaldo" type="number" min="0" value="0">
                 </label>
                 <label class="field">
@@ -543,7 +554,7 @@
               </div>
               <div class="note-strip">
                 <svg class="i"><use href="#i-shield"/></svg>
-                <span>Har code sirf ek hi registration par kaam karega, phir lock ho jayega.</span>
+                <span>Each code works for one registration only, then locks.</span>
               </div>
               <button class="btn btn-block" type="submit"><svg class="i"><use href="#i-gift"/></svg> Create Referral Code</button>
             </form>
@@ -553,7 +564,7 @@
             <div class="card-head">
               <div class="card-title">
                 <span class="icon-tile"><svg class="i"><use href="#i-gift"/></svg></span>
-                <div>Active Codes <div class="card-sub">Copy karke register page par do</div></div>
+                <div>Active Codes <div class="card-sub">Copy and share on the signup page</div></div>
               </div>
               <span class="pill pill-blue" id="refCount">2 codes</span>
             </div>
@@ -561,7 +572,7 @@
           </section>
         </div>
 
-        <div class="footer-note">Panel aur bot referrals alag rehte hain (backend me)</div>
+        <div class="footer-note">Panel and bot referrals are tracked separately.</div>
       </section>
 
       <!-- ================= SETTINGS ================= -->
@@ -569,18 +580,18 @@
         <div class="page-head">
           <div>
             <h1>Settings</h1>
-            <p class="sub">Appearance, branding, mod name, maintenance aur floating text.</p>
+            <p class="sub">Appearance, branding, mod name, maintenance and floating text.</p>
           </div>
           <div class="head-actions">
             <span class="pill pill-green"><span class="dot"></span> Saved</span>
           </div>
         </div>
 
-        <section class="card">
+        <section class="card owner-only">
           <div class="card-head">
             <div class="card-title">
               <span class="icon-tile violet"><svg class="i"><use href="#i-spark"/></svg></span>
-              <div>Appearance Studio <div class="card-sub">Naam, logo, accent colour aur text size — sab live change karo.</div></div>
+              <div>Appearance Studio <div class="card-sub">Name, logo, accent colour and text size — change everything live.</div></div>
             </div>
             <span class="pill pill-blue"><span class="dot"></span> Live preview</span>
           </div>
@@ -598,7 +609,7 @@
 
           <div class="help" style="margin:-8px 0 14px;display:flex;gap:6px;align-items:center">
             <svg class="i" style="width:14px;height:14px;color:var(--brand)"><use href="#i-spark"/></svg>
-            Brand name aur tagline neeche <b>Panel Branding</b> card me change karo — preview turant update hoga.
+            Change brand name and tagline in the <b>Panel Branding</b> card below — preview updates instantly.
           </div>
 
           <form id="appearanceForm" class="appear-grid">
@@ -648,7 +659,7 @@
         </section>
 
         <div class="grid-2">
-          <section class="card">
+          <section class="card owner-only">
             <div class="card-head">
               <div class="card-title">
                 <span class="icon-tile"><svg class="i"><use href="#i-edit"/></svg></span>
@@ -676,7 +687,7 @@
             </form>
           </section>
 
-          <section class="card">
+          <section class="card owner-only">
             <div class="card-head">
               <div class="card-title">
                 <span class="icon-tile amber"><svg class="i"><use href="#i-server"/></svg></span>
@@ -687,7 +698,7 @@
               <div class="between">
                 <div>
                   <div style="font-size:0.8125rem;font-weight:800">Maintenance mode</div>
-                  <div class="small muted">Users ko maintenance page dikhega.</div>
+                  <div class="small muted">Users will see the maintenance page.</div>
                 </div>
                 <label class="switch"><input type="checkbox" id="maintToggle"><span class="track"></span></label>
               </div>
@@ -695,7 +706,7 @@
               <div class="between">
                 <div>
                   <div style="font-size:0.8125rem;font-weight:800">Floating text</div>
-                  <div class="small muted">In-game overlay ke liye custom text.</div>
+                  <div class="small muted">Custom text for the in-game overlay.</div>
                 </div>
                 <label class="switch"><input type="checkbox" id="floatToggle" checked><span class="track"></span></label>
               </div>
@@ -703,7 +714,7 @@
               <div class="between">
                 <div>
                   <div style="font-size:0.8125rem;font-weight:800">Safe mode switch</div>
-                  <div class="small muted">Loader ke andar safe mode visible.</div>
+                  <div class="small muted">Safe mode shown inside the loader.</div>
                 </div>
                 <label class="switch"><input type="checkbox" id="safeToggle" checked><span class="track"></span></label>
               </div>
@@ -737,7 +748,7 @@
                 <label class="field"><span>Confirm new password</span><input class="input" type="password" id="pwConfirm" autocomplete="new-password" minlength="6" required></label>
               </div>
               <button class="btn" type="submit"><svg class="i"><use href="#i-check"/></svg> Update Password</button>
-              <div class="small muted">Password change hone par baaki sab sessions logout ho jayenge.</div>
+              <div class="small muted">Changing your password logs out all other sessions.</div>
             </form>
           </section>
 
@@ -749,7 +760,7 @@
               </div>
             </div>
             <div class="stack">
-              <div class="small muted">Saara data live database (Neon Postgres) me save hota hai. Reload se server ka fresh data aa jata hai.</div>
+              <div class="small muted">All data is saved to the live database. Reload fetches fresh data from the server.</div>
               <div class="between">
                 <button class="btn btn-ghost" data-action="reset-demo"><svg class="i"><use href="#i-refresh"/></svg> Reload Data</button>
                 <button class="btn btn-danger" id="logoutBtn2"><svg class="i"><use href="#i-logout"/></svg> Logout</button>
@@ -758,7 +769,7 @@
           </section>
         </div>
 
-        <div class="footer-note">Settings live <b>kvl_settings</b> table se load hoti hain — har save turant DB me jata hai.</div>
+        <div class="footer-note">Settings load from the live database and every save is stored instantly.</div>
       </section>
 
     </main>

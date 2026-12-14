@@ -97,6 +97,9 @@ function kvl_route(string $method, string $path): void
     if (preg_match('#^/api/users/(\d+)$#', $path, $m) && $method === 'PATCH') {
         kvl_update_user((int) $m[1]);
     }
+    if (preg_match('#^/api/users/(\d+)/credits$#', $path, $m) && $method === 'POST') {
+        kvl_add_credits((int) $m[1]);
+    }
 
     if ($path === '/api/loader/check' && $method === 'GET') {
         kvl_loader_check();
@@ -125,11 +128,11 @@ function kvl_login(): void
     $password = (string) ($body['password'] ?? '');
 
     if ($username === '' || $password === '') {
-        kvl_fail('Username aur password dono chahiye', 422);
+        kvl_fail('Username and password are required', 422);
     }
     $ip = kvl_client_ip();
     if (kvl_login_blocked($username, $ip)) {
-        kvl_fail('Bahut zyada attempts ho gaye. 10 minute baad try karo.', 429);
+        kvl_fail('Too many attempts. Try again in 10 minutes.', 429);
     }
 
     $st = kvl_db()->prepare('SELECT * FROM kvl_users WHERE username = ? LIMIT 1');
@@ -138,10 +141,10 @@ function kvl_login(): void
 
     if (!$user || !password_verify($password, (string) $user['password_hash'])) {
         kvl_login_failed($username, $ip);
-        kvl_fail('Username ya password galat hai', 401);
+        kvl_fail('Incorrect username or password', 401);
     }
     if ((int) $user['status'] !== 1) {
-        kvl_fail('Ye account banned hai. Owner se contact karo.', 403);
+        kvl_fail('This account is banned. Contact the owner.', 403);
     }
 
     kvl_login_ok($username, $ip);
@@ -159,34 +162,34 @@ function kvl_register(): void
     $referral = strtoupper(kvl_str($body['referral'] ?? '', 30));
 
     if (!preg_match('/^[a-z0-9_]{4,25}$/i', $username)) {
-        kvl_fail('Username 4-25 characters, sirf letters/numbers/underscore', 422);
+        kvl_fail('Username must be 4-25 characters (letters, numbers or underscore)', 422);
     }
     if (strlen($password) < 6 || strlen($password) > 100) {
-        kvl_fail('Password kam se kam 6 characters ka hona chahiye', 422);
+        kvl_fail('Password must be at least 6 characters', 422);
     }
     if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        kvl_fail('Email valid nahi hai', 422);
+        kvl_fail('Invalid email address', 422);
     }
     if ($referral === '') {
-        kvl_fail('Referral code required hai', 422);
+        kvl_fail('Referral code is required', 422);
     }
 
     $pdo = kvl_db();
     $st = $pdo->prepare('SELECT * FROM kvl_users WHERE username = ? LIMIT 1');
     $st->execute([$username]);
     if ($st->fetch()) {
-        kvl_fail('Ye username already taken hai', 409);
+        kvl_fail('This username is already taken', 409);
     }
 
     $st = $pdo->prepare('SELECT * FROM kvl_refs WHERE code = ? LIMIT 1');
     $st->execute([$referral]);
     $ref = $st->fetch();
     if (!$ref) {
-        kvl_fail('Referral code galat hai', 422);
+        kvl_fail('Invalid referral code', 422);
     }
     $maxUses = (int) $ref['max_uses'];
     if ($maxUses > 0 && (int) $ref['used'] >= $maxUses) {
-        kvl_fail('Ye referral code use ho chuka hai', 422);
+        kvl_fail('This referral code has already been used', 422);
     }
 
     $role = kvl_role((string) $ref['role']);
@@ -235,10 +238,10 @@ function kvl_change_password(): void
     $new = (string) ($body['new'] ?? '');
 
     if (!password_verify($current, (string) $user['password_hash'])) {
-        kvl_fail('Current password galat hai', 401);
+        kvl_fail('Current password is incorrect', 401);
     }
     if (strlen($new) < 6 || strlen($new) > 100) {
-        kvl_fail('Naya password kam se kam 6 characters ka hona chahiye', 422);
+        kvl_fail('New password must be at least 6 characters', 422);
     }
 
     $pdo = kvl_db();
@@ -262,17 +265,17 @@ function kvl_create_user(): void
     $saldo = kvl_int($body['saldo'] ?? 0, 0, 0, PHP_INT_MAX);
 
     if (!preg_match('/^[a-z0-9_]{4,25}$/i', $username)) {
-        kvl_fail('Username 4-25 characters, sirf letters/numbers/underscore', 422);
+        kvl_fail('Username must be 4-25 characters (letters, numbers or underscore)', 422);
     }
     if (strlen($password) < 6 || strlen($password) > 100) {
-        kvl_fail('Password kam se kam 6 characters ka hona chahiye', 422);
+        kvl_fail('Password must be at least 6 characters', 422);
     }
 
     $pdo = kvl_db();
     $st = $pdo->prepare('SELECT id FROM kvl_users WHERE username = ? LIMIT 1');
     $st->execute([$username]);
     if ($st->fetch()) {
-        kvl_fail('Ye username already taken hai', 409);
+        kvl_fail('This username is already taken', 409);
     }
 
     $st = $pdo->prepare(
@@ -307,7 +310,7 @@ function kvl_update_user(int $id): void
     $st->execute([$id]);
     $target = $st->fetch();
     if (!$target) {
-        kvl_fail('User nahi mila', 404);
+        kvl_fail('User not found', 404);
     }
 
     $role = array_key_exists('role', $body) ? kvl_role((string) $body['role']) : (string) $target['role'];
@@ -316,7 +319,7 @@ function kvl_update_user(int $id): void
 
     if ((int) $target['id'] === (int) $me['id']) {
         if ($role !== 'owner' || $status !== 1) {
-            kvl_fail('Apna owner account demote ya ban nahi kar sakte', 422);
+            kvl_fail('You cannot demote or ban your own owner account', 422);
         }
     }
 
@@ -324,12 +327,40 @@ function kvl_update_user(int $id): void
         $st = $pdo->prepare('SELECT COUNT(*) FROM kvl_users WHERE role = ? AND status = 1 AND id <> ?');
         $st->execute(['owner', (int) $target['id']]);
         if ((int) $st->fetchColumn() === 0) {
-            kvl_fail('Kam se kam ek active owner hona chahiye', 422);
+            kvl_fail('At least one active owner is required', 422);
         }
     }
 
     $pdo->prepare('UPDATE kvl_users SET role = ?, status = ?, saldo = ?, updated_at = ? WHERE id = ?')
         ->execute([$role, $status, $saldo, kvl_now(), $id]);
+
+    $st = $pdo->prepare('SELECT * FROM kvl_users WHERE id = ?');
+    $st->execute([$id]);
+    kvl_json(['ok' => true, 'user' => kvl_shape_user($st->fetch())]);
+}
+
+function kvl_add_credits(int $id): void
+{
+    kvl_require_auth('owner');
+    $body = kvl_body();
+    $amount = kvl_int($body['amount'] ?? 0, 0, 1, 1000000000);
+    if ($amount < 1) {
+        kvl_fail('Enter a valid amount', 422);
+    }
+
+    $pdo = kvl_db();
+    $st = $pdo->prepare('SELECT * FROM kvl_users WHERE id = ? LIMIT 1');
+    $st->execute([$id]);
+    $target = $st->fetch();
+    if (!$target) {
+        kvl_fail('User not found', 404);
+    }
+    if ((string) $target['role'] === 'owner') {
+        kvl_fail('Owner wallet is unlimited', 422);
+    }
+
+    $pdo->prepare('UPDATE kvl_users SET saldo = saldo + ?, updated_at = ? WHERE id = ?')
+        ->execute([$amount, kvl_now(), $id]);
 
     $st = $pdo->prepare('SELECT * FROM kvl_users WHERE id = ?');
     $st->execute([$id]);

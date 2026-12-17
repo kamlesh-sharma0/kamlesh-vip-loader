@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 const KVL_SCHEMA_VERSION = '1';
 const KVL_DEFAULT_APPEARANCE = '{"logo":"K","accent":"#0b63e5","size":"normal","font":"inter"}';
-const KVL_DEFAULT_ANNOUNCEMENT = '{"text":"⚡ New BGMI 3.2 keys live — instant delivery, 24×7 support.","style":"Info","active":true}';
+const KVL_DEFAULT_ANNOUNCEMENT = '{"text":"⚡ New PUBG keys live — instant delivery, 24×7 support.","style":"Info","active":true}';
 
 function kvl_now(?int $ts = null): string
 {

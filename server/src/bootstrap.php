@@ -821,10 +821,12 @@ function kvl_sync_keys_code(array $keys, array $user): void
         return; // local installs without the dashboard table
     }
 
+    $codes = [];
     foreach ($keys as $key) {
         if (!is_array($key)) continue;
         $code = strtoupper(kvl_str($key['code'] ?? '', 80));
         if ($code === '' || !preg_match('/^[A-Z0-9_-]{6,80}$/', $code)) continue;
+        $codes[] = $code;
 
         $hours = kvl_plan_hours(kvl_str($key['planLabel'] ?? '', 60));
         $max = max(1, kvl_int($key['max'] ?? 1, 1, 1, 1000));
@@ -862,6 +864,18 @@ function kvl_sync_keys_code(array $keys, array $user): void
         } catch (Throwable $e) {
             error_log('[kvl] keys_code sync failed: ' . $e->getMessage());
         }
+    }
+
+    // Remove dashboard rows for keys deleted in the loader panel, otherwise
+    // /connect keeps authorising them from keys_code even after revocation.
+    $marks = $codes ? implode(',', array_fill(0, count($codes), '?')) : '';
+    $sql = 'DELETE FROM keys_code WHERE registrator = ?'
+         . ($marks !== '' ? " AND user_key NOT IN ($marks)" : '');
+    try {
+        $st = $pdo->prepare($sql);
+        $st->execute(array_merge([$username], $codes));
+    } catch (Throwable $e) {
+        error_log('[kvl] keys_code prune failed: ' . $e->getMessage());
     }
 }
 

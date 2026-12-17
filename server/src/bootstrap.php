@@ -915,7 +915,7 @@ function kvl_save_keys(array $keys, array $user, bool $isOwner): void
         $st->execute([
             $id,
             $code,
-            kvl_str($key['game'] ?? 'BGMI', 40) ?: 'BGMI',
+            'PUBG', // only game the native mod supports
             kvl_str($key['planLabel'] ?? '', 60),
             kvl_int($key['devices'] ?? 0, 0, 0, 1000),
             kvl_int($key['max'] ?? 1, 1, 1, 1000),

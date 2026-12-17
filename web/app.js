@@ -50,18 +50,18 @@ const seedPlans = [
 ];
 
 const seedKeys = [
-  { id: 101, code: "2HXKAMLESH7F2QK9", game: "BGMI",         planLabel: "2 Hours",  devices: 1, max: 1, status: "active",  created: "Today, 10:24" },
-  { id: 102, code: "1DXKAMLESH9P4M2T", game: "PUBG Mobile",  planLabel: "1 Day",    devices: 2, max: 3, status: "active",  created: "Today, 09:58" },
-  { id: 103, code: "7DXKAMLESHP3L8V1", game: "BGMI",         planLabel: "1 Week",   devices: 1, max: 1, status: "active",  created: "Today, 09:12" },
-  { id: 104, code: "2HXKAMLESHQ8W2N4", game: "BGMI",         planLabel: "2 Hours",  devices: 0, max: 1, status: "unused",  created: "Today, 08:47" },
-  { id: 105, code: "3DXKAMLESH6R5C7B", game: "PUBG Mobile",  planLabel: "3 Days",   devices: 0, max: 2, status: "unused",  created: "Yesterday" },
-  { id: 106, code: "30DXKAMLESH2T9Y4E", game: "BGMI",        planLabel: "1 Month",  devices: 1, max: 2, status: "active",  created: "Yesterday" },
-  { id: 107, code: "5HXKAMLESH8M3Z6K", game: "PUBG Mobile",  planLabel: "5 Hours",  devices: 1, max: 1, status: "expired", created: "12 Dec 2026" },
-  { id: 108, code: "12HXKAMLESH4V7B1Q", game: "BGMI",        planLabel: "12 Hours", devices: 2, max: 2, status: "expired", created: "12 Dec 2026" },
-  { id: 109, code: "2HXKAMLESH5N1J8S", game: "BGMI",         planLabel: "2 Hours",  devices: 1, max: 1, status: "active",  created: "12 Dec 2026" },
-  { id: 110, code: "1DXKAMLESH3C6F9P", game: "PUBG Mobile",  planLabel: "1 Day",    devices: 1, max: 1, status: "expired", created: "11 Dec 2026" },
-  { id: 111, code: "90DXKAMLESH7K2W5R", game: "BGMI",        planLabel: "3 Months", devices: 1, max: 2, status: "active",  created: "11 Dec 2026" },
-  { id: 112, code: "LTXKAMLESH4D8N6X", game: "BGMI",         planLabel: "Lifetime", devices: 3, max: 3, status: "active",  created: "10 Dec 2026" }
+  { id: 101, code: "2HXKAMLESH7F2QK9", game: "PUBG",         planLabel: "2 Hours",  devices: 1, max: 1, status: "active",  created: "Today, 10:24" },
+  { id: 102, code: "1DXKAMLESH9P4M2T", game: "PUBG",  planLabel: "1 Day",    devices: 2, max: 3, status: "active",  created: "Today, 09:58" },
+  { id: 103, code: "7DXKAMLESHP3L8V1", game: "PUBG",         planLabel: "1 Week",   devices: 1, max: 1, status: "active",  created: "Today, 09:12" },
+  { id: 104, code: "2HXKAMLESHQ8W2N4", game: "PUBG",         planLabel: "2 Hours",  devices: 0, max: 1, status: "unused",  created: "Today, 08:47" },
+  { id: 105, code: "3DXKAMLESH6R5C7B", game: "PUBG",  planLabel: "3 Days",   devices: 0, max: 2, status: "unused",  created: "Yesterday" },
+  { id: 106, code: "30DXKAMLESH2T9Y4E", game: "PUBG",        planLabel: "1 Month",  devices: 1, max: 2, status: "active",  created: "Yesterday" },
+  { id: 107, code: "5HXKAMLESH8M3Z6K", game: "PUBG",  planLabel: "5 Hours",  devices: 1, max: 1, status: "expired", created: "12 Dec 2026" },
+  { id: 108, code: "12HXKAMLESH4V7B1Q", game: "PUBG",        planLabel: "12 Hours", devices: 2, max: 2, status: "expired", created: "12 Dec 2026" },
+  { id: 109, code: "2HXKAMLESH5N1J8S", game: "PUBG",         planLabel: "2 Hours",  devices: 1, max: 1, status: "active",  created: "12 Dec 2026" },
+  { id: 110, code: "1DXKAMLESH3C6F9P", game: "PUBG",  planLabel: "1 Day",    devices: 1, max: 1, status: "expired", created: "11 Dec 2026" },
+  { id: 111, code: "90DXKAMLESH7K2W5R", game: "PUBG",        planLabel: "3 Months", devices: 1, max: 2, status: "active",  created: "11 Dec 2026" },
+  { id: 112, code: "LTXKAMLESH4D8N6X", game: "PUBG",         planLabel: "Lifetime", devices: 3, max: 3, status: "active",  created: "10 Dec 2026" }
 ];
 
 const seedUsers = [

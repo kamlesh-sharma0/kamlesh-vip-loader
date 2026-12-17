@@ -20,6 +20,13 @@ if ($method === 'OPTIONS') {
     exit;
 }
 
+// Native @KAMLESHMODZZ mod posts game/user_key/serial here and expects the
+// exact JSON contract served by the panel. Proxy it upstream so this domain
+// works without changing the client source.
+if ($path === '/connect') {
+    kvl_proxy_connect($method);
+}
+
 // Serve the web app for non-API routes (Apache serves real static files directly).
 if ($path === '/' || !str_starts_with($path, '/api/')) {
     $index = __DIR__ . '/index.html';
@@ -41,6 +48,54 @@ try {
     error_log('[kvl] ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
     $debug = getenv('APP_DEBUG') === '1';
     kvl_json(['error' => $debug ? $e->getMessage() : 'Server error'], 500);
+}
+
+/**
+ * Transparent proxy for the native mod's /connect API.
+ * The panel endpoint already validates loader keys (same Neon database), so
+ * forwarding the raw form body keeps one source of truth for the contract.
+ */
+function kvl_proxy_connect(string $method): void
+{
+    if ($method !== 'POST') {
+        kvl_json(['status' => false, 'reason' => 'WRONG KEY!!']);
+    }
+
+    $upstream = kvl_env('CONNECT_UPSTREAM', 'https://kamlesh-vip-panel.onrender.com/connect');
+    $body = file_get_contents('php://input');
+    if (!is_string($body)) {
+        $body = '';
+    }
+
+    $ch = curl_init($upstream);
+    if ($ch === false) {
+        kvl_json(['status' => false, 'reason' => 'SERVER ERROR'], 502);
+    }
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $body,
+        CURLOPT_HTTPHEADER => ['Content-Type: application/x-www-form-urlencoded'],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_TIMEOUT => 20,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_SSL_VERIFYPEER => false,
+        CURLOPT_SSL_VERIFYHOST => 0,
+    ]);
+    $raw = curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store, no-cache, max-age=0');
+    if ($raw === false || $code < 200 || $code >= 300) {
+        http_response_code(502);
+        echo json_encode(['status' => false, 'reason' => 'SERVER ERROR']);
+        exit;
+    }
+    http_response_code($code);
+    echo $raw;
+    exit;
 }
 
 function kvl_route(string $method, string $path): void

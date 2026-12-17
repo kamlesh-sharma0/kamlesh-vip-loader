@@ -87,7 +87,7 @@ const seedState = () => ({
   saldo: 1845200,
   currency: "USD",
   announcement: {
-    text: "⚡ New BGMI 3.2 keys live — instant delivery, 24×7 support.",
+    text: "⚡ New PUBG keys live — instant delivery, 24×7 support.",
     style: "Info",
     active: true
   },

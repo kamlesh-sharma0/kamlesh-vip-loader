@@ -780,15 +780,102 @@ function kvl_save_refs(array $refs, array $user): void
     }
 }
 
+function kvl_plan_hours(string $label): int
+{
+    $label = strtolower(trim($label));
+    if ($label === '' || strpos($label, 'lifetime') !== false) {
+        return 87600; // 10 years, dashboard treats duration as hours
+    }
+    if (preg_match('/^\s*(\d+)\s*h(?:ours?)?\b/i', $label, $m)) {
+        return max(1, (int) $m[1]);
+    }
+    if (preg_match('/(\d+)\s*(day|week|month)/i', $label, $m)) {
+        $n = max(1, (int) $m[1]);
+        $unit = strtolower($m[2]);
+        if ($unit === 'week') return $n * 168;
+        if ($unit === 'month') return $n * 720;
+        return $n * 24;
+    }
+    if (preg_match('/^\s*(\d+)\s*$/', $label, $m)) {
+        return max(1, (int) $m[1]);
+    }
+    return 24;
+}
+
+/**
+ * Mirror loader keys into the dashboard's keys_code table. Keeps the loader
+ * UI/bot untouched while making key validation identical to the dashboard.
+ * Generation fields are synced; devices and a real expiry are never reset.
+ */
+function kvl_sync_keys_code(array $keys, array $user): void
+{
+    $pdo = kvl_db();
+    $username = strtolower(kvl_str($user['username'] ?? 'owner', 25));
+    $now = gmdate('Y-m-d H:i:s');
+
+    try {
+        if (!$pdo->query('SELECT 1 FROM keys_code LIMIT 1')) {
+            return;
+        }
+    } catch (Throwable $e) {
+        return; // local installs without the dashboard table
+    }
+
+    foreach ($keys as $key) {
+        if (!is_array($key)) continue;
+        $code = strtoupper(kvl_str($key['code'] ?? '', 80));
+        if ($code === '' || !preg_match('/^[A-Z0-9_-]{6,80}$/', $code)) continue;
+
+        $hours = kvl_plan_hours(kvl_str($key['planLabel'] ?? '', 60));
+        $max = max(1, kvl_int($key['max'] ?? 1, 1, 1, 1000));
+        $expiredState = strtolower(kvl_str($key['status'] ?? 'unused', 20)) === 'expired';
+
+        try {
+            $find = $pdo->prepare('SELECT expired_date FROM keys_code WHERE user_key = ? LIMIT 1');
+            $find->execute([$code]);
+            $existing = $find->fetch();
+            if ($existing) {
+                $st = $pdo->prepare(
+                    'UPDATE keys_code SET game = ?, duration = ?, max_devices = ?, registrator = ?, updated_at = ? WHERE user_key = ?'
+                );
+                $st->execute(['PUBG', $hours, $max, $username, $now, $code]);
+                if ($expiredState && !$existing['expired_date']) {
+                    $pdo->prepare('UPDATE keys_code SET expired_date = ? WHERE user_key = ?')
+                        ->execute(['2020-01-01 00:00:00', $code]);
+                }
+            } else {
+                $st = $pdo->prepare(
+                    'INSERT INTO keys_code (game, user_key, duration, expired_date, max_devices, devices, status, registrator, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, NULL, 1, ?, ?, ?)'
+                );
+                $st->execute([
+                    'PUBG',
+                    $code,
+                    $hours,
+                    $expiredState ? '2020-01-01 00:00:00' : null,
+                    $max,
+                    $username,
+                    $now,
+                    $now,
+                ]);
+            }
+        } catch (Throwable $e) {
+            error_log('[kvl] keys_code sync failed: ' . $e->getMessage());
+        }
+    }
+}
+
 function kvl_save_keys(array $keys, array $user, bool $isOwner): void
 {
     $pdo = kvl_db();
 
     $owners = [];
     $created = [];
-    foreach ($pdo->query('SELECT id, owner_id, created_at FROM kvl_keys') as $row) {
+    $expires = [];
+    foreach ($pdo->query('SELECT id, owner_id, created_at, expires_at FROM kvl_keys') as $row) {
         $owners[(string) $row['id']] = (int) $row['owner_id'];
         $created[(string) $row['id']] = (string) $row['created_at'];
+        $expires[(string) $row['id']] = $row['expires_at'];
     }
 
     if ($isOwner) {
@@ -835,11 +922,12 @@ function kvl_save_keys(array $keys, array $user, bool $isOwner): void
             $status,
             kvl_str($key['created'] ?? '', 40),
             $ownerId,
-            null,
+            $expires[(string) $id] ?? null,
             $created[(string) $id] ?? kvl_now(),
             kvl_now(),
         ]);
     }
+    kvl_sync_keys_code($keys, $user);
 }
 
 /* ------------------------------ user shaping ------------------------------ */

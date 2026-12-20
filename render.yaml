@@ -1,4 +1,3 @@
-# CREATE BY @KAMLESHMODZZ CHANNEL LINK @SRCWALA1
 services:
   - type: web
     name: kamlesh-vip-loader
@@ -7,18 +6,12 @@ services:
     region: singapore
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    healthCheckPath: /api/health
+    healthCheckPath: /login
     autoDeploy: true
     envVars:
       - key: DATABASE_URL
         sync: false
-      - key: OWNER_USERNAME
-        value: kamlesh
-      - key: OWNER_NAME
-        value: Kamlesh
-      - key: OWNER_PASSWORD
+      - key: RENDER_EXTERNAL_URL
         sync: false
-      - key: LOADER_API_KEY
-        sync: false
-      - key: APP_DEBUG
-        value: "0"
+      - key: CONNECT_UPSTREAM
+        value: https://kamlesh-vip-panel.onrender.com/connect

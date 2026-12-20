@@ -4,7 +4,7 @@ FROM php:8.3-apache
 ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libpq-dev libonig-dev libzip-dev unzip \
+ && apt-get install -y --no-install-recommends libpq-dev libicu-dev libonig-dev libzip-dev unzip \
  && docker-php-ext-install pdo_pgsql pgsql mbstring zip intl \
  && a2enmod rewrite headers \
  && sed -ri 's!/var/www/html!/var/www/html/public!g' /etc/apache2/sites-available/*.conf \

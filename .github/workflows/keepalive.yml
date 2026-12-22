@@ -1,24 +1,22 @@
 name: keepalive
 
-# Render's free tier stops a web service after ~15 minutes without traffic.
-# Pinging /login every 5 minutes keeps it warm so users don't wait for a
-# cold start. Scheduled runs can be delayed by GitHub, so each run retries.
-
+# Render free tier sleeps after ~15 min idle. Ping every 3 min to stay awake.
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '*/3 * * * *'
   workflow_dispatch:
 
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 6
     steps:
-      - name: Ping KAMLESH VIP PANEL
+      - name: Keep panel awake
         run: |
-          for attempt in 1 2 3; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 https://kamlesh-vip-panel.onrender.com/login || true)
-            echo "attempt ${attempt}: HTTP ${code}"
+          URL="https://kamlesh-vip-loader.onrender.com/login"
+          for attempt in 1 2 3 4; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "$URL" || true)
+            echo "attempt ${attempt}: ${code}"
             if [ "${code}" = "200" ]; then
               exit 0
             fi
